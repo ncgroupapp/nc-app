@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { licitacionesService, LicitationStatus } from "@/services/licitaciones.service";
 import { QuotationStatus } from "@/types/enums";
@@ -37,6 +37,11 @@ export function LicitationDetailClient({
   const [adjudications, setAdjudications] = useState(initialAdjudications);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("productos");
+
+  // The header's "Editar" dialog refreshes the page: take the licitation it sends again
+  useEffect(() => {
+    setLicitation(initialLicitation);
+  }, [initialLicitation]);
 
   // Fetch quotation data from API without page reload (optimistic update support)
   const loadData = async (silent: boolean = false) => {
