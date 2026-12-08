@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   AlertTriangle,
   ArrowRight,
@@ -106,8 +106,23 @@ function SummaryCard({ label, value, icon: Icon, iconClassName }: SummaryCardPro
   )
 }
 
+// useSearchParams needs a Suspense boundary in a client page
 export default function ProductosPage() {
+  return (
+    <Suspense fallback={null}>
+      <ProductosPageContent />
+    </Suspense>
+  )
+}
+
+function ProductosPageContent() {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  // Page, search and provider live in the URL (?page=50&q=...&proveedor=12), so going back from a product returns to the same page
+  const initialPage = Math.max(1, Number(searchParams.get('page')) || 1)
+  const initialSearch = searchParams.get('q') ?? ''
+  const initialProveedor = searchParams.get('proveedor') ?? 'all'
   const {
     products,
     isLoading,
@@ -120,9 +135,9 @@ export default function ProductosPage() {
 
   const { confirm } = useConfirm()
 
-  const [searchTerm, setSearchTerm] = useState('')
+  const [searchTerm, setSearchTerm] = useState(initialSearch)
   const debouncedSearch = useDebounce(searchTerm, 300)
-  const [selectedProveedor, setSelectedProveedor] = useState<string>('all')
+  const [selectedProveedor, setSelectedProveedor] = useState<string>(initialProveedor)
   const [proveedorSearch, setProveedorSearch] = useState('')
   const [searchResults, setSearchResults] = useState<Proveedor[]>([])
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
@@ -145,10 +160,31 @@ export default function ProductosPage() {
     loadSummary()
   }, [])
 
-  // Search and provider filter
+  /** Writes page, search and provider into the URL without adding a history entry */
+  const syncUrl = (page: number, search: string, proveedor: string) => {
+    const params = new URLSearchParams()
+    if (page > 1) params.set('page', String(page))
+    if (search) params.set('q', search)
+    if (proveedor !== 'all') params.set('proveedor', proveedor)
+    const query = params.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }
+
+  // The page being shown, opened from the URL; a real change of search or provider goes back to page 1.
+  // Comparing the filters (not a "first run" flag) keeps the page when React runs the effect twice in development.
+  const currentPage = useRef(initialPage)
+  const lastFilters = useRef(`${initialSearch}|${initialProveedor}`)
   useEffect(() => {
     const providerId = selectedProveedor !== 'all' ? parseInt(selectedProveedor) : undefined
-    fetchProducts(1, debouncedSearch || undefined, providerId)
+    const filters = `${debouncedSearch}|${selectedProveedor}`
+    if (filters !== lastFilters.current) {
+      lastFilters.current = filters
+      currentPage.current = 1
+      syncUrl(1, debouncedSearch, selectedProveedor)
+    }
+    fetchProducts(currentPage.current, debouncedSearch || undefined, providerId)
+    // syncUrl only writes the URL
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, selectedProveedor, fetchProducts])
 
   // Provider search for filter
@@ -170,6 +206,8 @@ export default function ProductosPage() {
 
   const goToPage = (page: number) => {
     const providerId = selectedProveedor !== 'all' ? parseInt(selectedProveedor) : undefined
+    currentPage.current = page
+    syncUrl(page, debouncedSearch, selectedProveedor)
     fetchProducts(page, debouncedSearch || undefined, providerId)
   }
 
