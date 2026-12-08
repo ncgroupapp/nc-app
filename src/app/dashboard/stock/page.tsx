@@ -2,16 +2,25 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Package, Receipt, ReceiptText, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Package, Receipt, ReceiptText, Truck, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { DataTable, DataTableColumn } from '@/components/ui/data-table'
+import { DataTable, DataTableColumn, TablePagination } from '@/components/ui/data-table'
+import { Skeleton } from '@/components/ui/skeleton'
 
 import { FadeIn } from '@/components/common/fade-in'
 import { PageHeader } from '@/components/common/page-header'
 import { SearchInput } from '@/components/common/search-input'
 import { CountUp } from '@/components/dashboard/overview/count-up'
+import {
+  BrandChips,
+  CodeTag,
+  PRODUCT_GRID_CLASS,
+  ProductImage,
+  ViewToggle,
+  useProductViewMode,
+} from '@/components/productos/product-visuals'
 import { StockPurchasesDialog } from '@/components/stock/stock-purchases-dialog'
 
 import { useDebounce } from '@/hooks/use-debounce'
@@ -20,7 +29,8 @@ import { cn } from '@/lib/utils'
 import { StockItem, StockSummary, formatMoney, stockService } from '@/services/stock.service'
 import { PaginationMeta } from '@/types/api'
 
-const PAGE_SIZE = 20
+/** 24 per page: whole rows in the grid at 2, 3 or 4 columns */
+const PAGE_SIZE = 24
 /** Same threshold as the server's "pocas unidades" */
 const LOW_STOCK_UNITS = 2
 
@@ -59,6 +69,80 @@ function Metric({
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+/** Units left, amber when only a few remain */
+function UnitsPill({ units }: { units: number }) {
+  const few = units <= LOW_STOCK_UNITS
+  return (
+    <span
+      className={cn(
+        'inline-flex h-7 min-w-10 items-center justify-center rounded-full px-2.5 text-sm font-extrabold tabular-nums',
+        few ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800',
+      )}
+      title={few ? 'Quedan pocas unidades' : undefined}
+    >
+      {units}
+    </span>
+  )
+}
+
+/** One product in stock as a card: the same look as the Productos grid, plus cost and value */
+function StockCard({ item, onOpen, onPurchases }: { item: StockItem; onOpen: () => void; onPurchases: () => void }) {
+  const purchase = item.lastPurchase
+  return (
+    <article className="flex h-full flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition hover:-translate-y-0.5 hover:shadow-md">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="relative block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={`Ver ${item.name}`}
+      >
+        <ProductImage src={item.image} alt={item.name} className="h-44 w-full p-3" />
+        <CodeTag code={item.code} />
+      </button>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <BrandChips brand={item.brand} model={item.model} />
+        <h2 className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug text-brand-navy">{item.name}</h2>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-muted/50 p-3 text-xs">
+          <div>
+            <dt className="text-muted-foreground">Último costo</dt>
+            <dd className="mt-0.5 font-semibold tabular-nums text-foreground">
+              {purchase ? formatMoney(purchase.unitCost, purchase.currency) : 'Sin costo'}
+            </dd>
+          </div>
+          <div className="text-right">
+            <dt className="text-muted-foreground">Valor en stock</dt>
+            <dd className="mt-0.5 font-bold tabular-nums text-brand-navy">
+              {purchase ? formatMoney(purchase.unitCost * item.stockQuantity, purchase.currency) : '—'}
+            </dd>
+          </div>
+        </dl>
+        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={purchase?.providerName ?? undefined}>
+          <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{purchase?.providerName ?? 'Sin compras cargadas'}</span>
+          {item.purchasesCount > 1 && (
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium">{item.purchasesCount} compras</span>
+          )}
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
+          <div className="flex items-center gap-2">
+            <UnitsPill units={item.stockQuantity} />
+            <span className="text-xs text-muted-foreground">unidades</span>
+          </div>
+          <div className="flex gap-1">
+            <Button variant="outline" size="sm" className="h-9" onClick={onPurchases}>
+              <Receipt className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {item.purchasesCount > 0 ? 'Compras' : 'Agregar costo'}
+            </Button>
+            <Button variant="ghost" size="icon" className="size-9 text-brand-blue" aria-label={`Ver ${item.name}`} onClick={onOpen}>
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </article>
   )
 }
 
@@ -125,6 +209,7 @@ export default function StockPage() {
   const [view, setView] = useState<StockView>('todos')
   const [brand, setBrand] = useState<string | null>(null)
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null)
+  const [layout, changeLayout] = useProductViewMode('stock-view')
 
   const loadPage = useCallback(
     async (page: number) => {
@@ -183,23 +268,15 @@ export default function StockPage() {
     {
       key: 'product',
       header: 'Producto',
-      className: 'min-w-[280px]',
+      // Long names wrap instead of widening the table past the screen
+      className: 'min-w-[280px] whitespace-normal',
       render: (item) => (
         <div className="flex items-center gap-3">
-          <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-[radial-gradient(circle_at_50%_40%,#fff_0,#F1F5FA_70%)]">
-            {item.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={item.image} alt={item.name} className="max-h-[86%] max-w-[86%] object-contain mix-blend-multiply" />
-            ) : (
-              <Package className="h-5 w-5 text-muted-foreground/60" />
-            )}
-          </div>
+          <ProductImage src={item.image} alt={item.name} className="size-14 shrink-0 rounded-xl border" />
           <div className="min-w-0">
-            <div className="font-semibold text-brand-navy">{item.name}</div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {item.code && <span className="rounded-md bg-secondary px-2 py-0.5 font-mono text-brand-navy">{item.code}</span>}
-              {[item.brand, item.model].filter(Boolean).join(' · ')}
-            </div>
+            <p className="font-semibold leading-snug text-brand-navy">{item.name}</p>
+            <p className="font-mono text-xs text-muted-foreground">{item.code || 'Sin código'}</p>
+            <BrandChips brand={item.brand} model={item.model} />
           </div>
         </div>
       ),
@@ -208,17 +285,7 @@ export default function StockPage() {
       key: 'stock',
       header: 'Stock',
       className: 'w-[90px] text-center',
-      render: (item) => (
-        <span
-          className={cn(
-            'inline-flex h-7 min-w-10 items-center justify-center rounded-full px-2.5 text-sm font-extrabold tabular-nums',
-            item.stockQuantity <= LOW_STOCK_UNITS ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800',
-          )}
-          title={item.stockQuantity <= LOW_STOCK_UNITS ? 'Quedan pocas unidades' : undefined}
-        >
-          {item.stockQuantity}
-        </span>
-      ),
+      render: (item) => <UnitsPill units={item.stockQuantity} />,
     },
     {
       key: 'cost',
@@ -234,7 +301,7 @@ export default function StockPage() {
     {
       key: 'provider',
       header: 'Comprado a',
-      className: 'min-w-[180px]',
+      className: 'min-w-[150px] whitespace-normal',
       render: (item) =>
         item.lastPurchase ? (
           <div className="flex flex-wrap items-center gap-1.5 text-sm">
@@ -252,7 +319,7 @@ export default function StockPage() {
     {
       key: 'value',
       header: 'Valor en stock',
-      className: 'w-[140px] text-right',
+      className: 'w-[120px] text-right',
       render: (item) =>
         item.lastPurchase ? (
           <span className="font-bold tabular-nums text-brand-navy">
@@ -265,7 +332,7 @@ export default function StockPage() {
     {
       key: 'actions',
       header: '',
-      className: 'w-[170px] text-right',
+      className: 'w-[150px] text-right',
       render: (item) => (
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={() => router.push(`/dashboard/productos/${item.id}`)}>
@@ -280,6 +347,16 @@ export default function StockPage() {
       ),
     },
   ]
+
+  const paginationProps = {
+    page: meta.page,
+    limit: meta.limit,
+    total: meta.total,
+    totalPages: meta.lastPage,
+    onPageChange: (page: number) => loadPage(page),
+  }
+
+  const emptyMessage = view === 'todos' && !brand && !searchTerm ? 'No hay productos con stock' : 'No hay productos con esos filtros'
 
   return (
     <div className="space-y-6">
@@ -372,27 +449,52 @@ export default function StockPage() {
                   </span>
                 )}
               </div>
-              <div className="flex-1 lg:flex lg:justify-end">
+              <div className="flex flex-1 items-center gap-2 lg:justify-end">
                 <div className="w-full lg:max-w-sm">
                   <SearchInput placeholder="Buscar nombre, código, marca o modelo..." value={searchTerm} onChange={setSearchTerm} />
                 </div>
+                <ViewToggle view={layout} onChange={changeLayout} />
               </div>
             </div>
-            <div className="px-4 pb-4">
-              <DataTable
-                columns={columns}
-                data={items}
-                isLoading={isLoading}
-                pagination={{
-                  page: meta.page,
-                  limit: meta.limit,
-                  total: meta.total,
-                  totalPages: meta.lastPage,
-                  onPageChange: (page) => loadPage(page),
-                }}
-                emptyMessage={view === 'todos' && !brand && !searchTerm ? 'No hay productos con stock' : 'No hay productos con esos filtros'}
-              />
-            </div>
+            {layout === 'grid' ? (
+              <div className="space-y-4 p-4">
+                {isLoading && items.length === 0 ? (
+                  <div className={PRODUCT_GRID_CLASS}>
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <Skeleton key={i} className="h-[380px] rounded-2xl" />
+                    ))}
+                  </div>
+                ) : items.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed py-16 text-center text-muted-foreground">
+                    <Package className="mx-auto mb-3 h-10 w-10 opacity-40" aria-hidden="true" />
+                    {emptyMessage}
+                  </div>
+                ) : (
+                  <ul className={cn(PRODUCT_GRID_CLASS, isLoading && 'opacity-60')}>
+                    {items.map((item) => (
+                      <li key={item.id}>
+                        <StockCard
+                          item={item}
+                          onOpen={() => router.push(`/dashboard/productos/${item.id}`)}
+                          onPurchases={() => setSelectedItem(item)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {meta.total > 0 && <TablePagination {...paginationProps} isLoading={isLoading} />}
+              </div>
+            ) : (
+              <div className="px-4 pb-4">
+                <DataTable
+                  columns={columns}
+                  data={items}
+                  isLoading={isLoading}
+                  pagination={paginationProps}
+                  emptyMessage={emptyMessage}
+                />
+              </div>
+            )}
           </CardContent>
         </Card>
       </FadeIn>

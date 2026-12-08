@@ -7,8 +7,6 @@ import {
   ArrowRight,
   Boxes,
   CheckCircle2,
-  LayoutGrid,
-  List,
   Package,
   PackageX,
   Pencil,
@@ -38,6 +36,14 @@ import { FadeIn } from '@/components/common/fade-in'
 import { PageHeader } from '@/components/common/page-header'
 import { SearchInput } from '@/components/common/search-input'
 import { ProductForm } from '@/components/productos/product-form'
+import {
+  BrandChips,
+  CodeTag,
+  PRODUCT_GRID_CLASS,
+  ProductImage,
+  ViewToggle,
+  useProductViewMode,
+} from '@/components/productos/product-visuals'
 
 import { useConfirm } from '@/hooks/use-confirm'
 import { useDebounce } from '@/hooks/use-debounce'
@@ -46,10 +52,6 @@ import { proveedoresService } from '@/services/proveedores.service'
 import { CreateProductForm, Product, productsService } from '@/services/products.service'
 import { stockService } from '@/services/stock.service'
 import { Proveedor } from '@/types/proveedor'
-
-type ViewMode = 'grid' | 'list'
-
-const VIEW_STORAGE_KEY = 'productos-view'
 
 /** Same threshold as the Stock page's "pocas unidades" */
 const LOW_STOCK_UNITS = 2
@@ -76,34 +78,6 @@ function StockBadge({ stock }: { stock?: number }) {
       <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
       {status.label}
     </Badge>
-  )
-}
-
-function ProductImage({ product, className }: { product: Product; className: string }) {
-  const image = product.images?.[0]
-  return (
-    <div className={`flex items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#fff_0,#EEF3F9_75%)] ${className}`}>
-      {image ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt={product.name} className="max-h-[88%] max-w-[88%] object-contain mix-blend-multiply" />
-      ) : (
-        <Package className="h-8 w-8 text-muted-foreground/50" aria-hidden="true" />
-      )}
-    </div>
-  )
-}
-
-function BrandChips({ product }: { product: Product }) {
-  if (!product.brand && !product.model) return null
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {product.brand && (
-        <span className="rounded-md bg-accent px-2 py-0.5 text-[11px] font-bold tracking-wide text-brand-blue">{product.brand}</span>
-      )}
-      {product.model && (
-        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{product.model}</span>
-      )}
-    </div>
   )
 }
 
@@ -153,28 +127,9 @@ export default function ProductosPage() {
   const [searchResults, setSearchResults] = useState<Proveedor[]>([])
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
-  const [view, setView] = useState<ViewMode>('grid')
+  const [view, changeView] = useProductViewMode('productos-view')
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [summary, setSummary] = useState<CatalogSummary | null>(null)
-
-  // Remember the chosen view (grid or list) on this computer
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(VIEW_STORAGE_KEY)
-      if (saved === 'grid' || saved === 'list') setView(saved)
-    } catch {
-      // Storage blocked: keep the default view
-    }
-  }, [])
-
-  const changeView = (next: ViewMode) => {
-    setView(next)
-    try {
-      localStorage.setItem(VIEW_STORAGE_KEY, next)
-    } catch {
-      // Storage blocked: the view still changes for this visit
-    }
-  }
 
   // Catalog totals for the cards at the top (whole catalog, not the current filter)
   const loadSummary = async () => {
@@ -274,7 +229,7 @@ export default function ProductosPage() {
       className: 'min-w-[280px] whitespace-normal',
       render: (product) => (
         <div className="flex items-center gap-3">
-          <ProductImage product={product} className="size-14 shrink-0 rounded-xl border" />
+          <ProductImage src={product.images?.[0]} alt={product.name} className="size-14 shrink-0 rounded-xl border" />
           <div className="min-w-0">
             <p className="font-semibold leading-snug text-brand-navy">{product.name}</p>
             <p className="font-mono text-xs text-muted-foreground">{product.code || 'Sin código'}</p>
@@ -405,30 +360,7 @@ export default function ProductosPage() {
               shouldFilter={false}
             />
           </div>
-          <div role="group" aria-label="Vista" className="flex shrink-0 gap-1 self-start rounded-xl bg-muted p-1 md:self-auto">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Ver en grilla"
-              aria-pressed={view === 'grid'}
-              onClick={() => changeView('grid')}
-              className={view === 'grid' ? 'bg-background text-brand-blue shadow-xs hover:bg-background' : 'text-muted-foreground'}
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Ver en lista"
-              aria-pressed={view === 'list'}
-              onClick={() => changeView('list')}
-              className={view === 'list' ? 'bg-background text-brand-blue shadow-xs hover:bg-background' : 'text-muted-foreground'}
-            >
-              <List className="h-4 w-4" />
-            </Button>
-          </div>
+          <ViewToggle view={view} onChange={changeView} className="self-start md:self-auto" />
         </section>
       </FadeIn>
 
@@ -440,7 +372,7 @@ export default function ProductosPage() {
         {view === 'grid' ? (
           <div className="space-y-4">
             {isLoading && products.length === 0 ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+              <div className={PRODUCT_GRID_CLASS}>
                 {Array.from({ length: 8 }).map((_, i) => (
                   <Skeleton key={i} className="h-[340px] rounded-2xl" />
                 ))}
@@ -451,7 +383,7 @@ export default function ProductosPage() {
                 No se encontraron productos
               </div>
             ) : (
-              <ul className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 ${isLoading ? 'opacity-60' : ''}`}>
+              <ul className={`${PRODUCT_GRID_CLASS} ${isLoading ? 'opacity-60' : ''}`}>
                 {products.map((product) => (
                   <li key={product.id}>
                     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition hover:-translate-y-0.5 hover:shadow-md">
@@ -461,15 +393,11 @@ export default function ProductosPage() {
                         className="relative block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         aria-label={`Ver ficha de ${product.name}`}
                       >
-                        <ProductImage product={product} className="h-44 w-full p-3" />
-                        {product.code && (
-                          <span className="absolute left-3 top-3 rounded-md border bg-background/95 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-navy">
-                            {product.code}
-                          </span>
-                        )}
+                        <ProductImage src={product.images?.[0]} alt={product.name} className="h-44 w-full p-3" />
+                        <CodeTag code={product.code} />
                       </button>
                       <div className="flex flex-1 flex-col gap-2 p-4">
-                        <BrandChips product={product} />
+                        <BrandChips brand={product.brand} model={product.model} />
                         <h2 className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug text-brand-navy">{product.name}</h2>
                         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={providerNames(product)}>
                           <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -513,13 +441,13 @@ export default function ProductosPage() {
         <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
           {selectedProduct && (
             <>
-              <ProductImage product={selectedProduct} className="h-64 w-full shrink-0 p-6" />
+              <ProductImage src={selectedProduct.images?.[0]} alt={selectedProduct.name} className="h-64 w-full shrink-0 p-6" />
               <SheetHeader className="gap-2 px-6 pt-5">
                 <p className="font-mono text-xs font-semibold text-muted-foreground">{selectedProduct.code || 'Sin código'}</p>
                 <SheetTitle className="text-xl leading-snug text-brand-navy">{selectedProduct.name}</SheetTitle>
                 <SheetDescription className="sr-only">Ficha del producto</SheetDescription>
                 <div className="flex flex-wrap items-center gap-2">
-                  <BrandChips product={selectedProduct} />
+                  <BrandChips brand={selectedProduct.brand} model={selectedProduct.model} />
                   <StockBadge stock={selectedProduct.stockQuantity} />
                 </div>
               </SheetHeader>
