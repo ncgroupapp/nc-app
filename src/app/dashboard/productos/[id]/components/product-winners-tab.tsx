@@ -45,6 +45,7 @@ interface RawWinner {
   competitorRut?: string;
   /** ARCE entries: where it was read from, the buyer, the price with VAT, the acta and the buyer's material name */
   source?: string;
+  sapMaterial?: string;
   buyer?: string;
   priceWithTax?: number;
   actaUrl?: string;
@@ -67,6 +68,10 @@ interface Winner {
   buyer: string | null;
   material: string | null;
   actaUrl: string | null;
+  /** IMM's SAP material number, when the entry comes from an adjudication notification */
+  sapMaterial: string | null;
+  /** Read from an official document (ARCE acta or IMM notification): price with and without VAT both known */
+  official: boolean;
   isOurs: boolean;
 }
 
@@ -94,6 +99,8 @@ const normalize = (raw: RawWinner, index: number): Winner => {
     buyer: raw.buyer || null,
     material: raw.material || null,
     actaUrl: raw.actaUrl || null,
+    sapMaterial: raw.sapMaterial || null,
+    official: toNumber(raw.priceWithTax) !== null,
     isOurs: OUR_COMPANY.test(winner),
   };
 };
@@ -175,7 +182,7 @@ export function ProductWinnersTab({ winners = [] }: ProductWinnersTabProps) {
   const years = entries.map((e) => parseDate(e.date).getFullYear()).filter(Number.isFinite);
   const suppliers = new Set(entries.map((e) => e.winner)).size;
   // Only the acta prices are known to be without VAT; prices typed in the app don't say
-  const allFromActas = sameCurrency.length > 0 && sameCurrency.every((e) => e.actaUrl);
+  const allFromActas = sameCurrency.length > 0 && sameCurrency.every((e) => e.official);
   const taxNote = allFromActas ? "sin IVA · " : "";
   const unitsInYear = yearRows.reduce((s, e) => s + e.quantity, 0);
   const firstYear = years.length ? Math.min(...years) : null;
@@ -183,7 +190,9 @@ export function ProductWinnersTab({ winners = [] }: ProductWinnersTabProps) {
   const yearSpan = firstYear === null ? "" : firstYear === lastYear ? String(firstYear) : `${firstYear} a ${lastYear}`;
   const chart = sameCurrency.slice(0, 12).reverse();
   const chartMax = Math.max(...chart.map((e) => e.net as number), 1);
-  const fromActas = entries.some((e) => e.actaUrl);
+  const fromActas = entries.some((e) => e.official);
+  const hasActas = entries.some((e) => e.actaUrl);
+  const hasNotifications = entries.some((e) => e.sapMaterial);
 
   const hasBrandOrModel = entries.some((e) => e.brand || e.model);
 
@@ -207,6 +216,7 @@ export function ProductWinnersTab({ winners = [] }: ProductWinnersTabProps) {
                 Ver acta <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
             )}
+            {w.sapMaterial && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">Notificación IMM · SAP {w.sapMaterial}</span>}
           </span>
           {(w.buyer || w.material) && <span className="text-xs text-muted-foreground">{[w.buyer, w.material].filter(Boolean).join(" · ")}</span>}
         </div>
@@ -285,7 +295,7 @@ export function ProductWinnersTab({ winners = [] }: ProductWinnersTabProps) {
                 hint={`${yearRows.length} ${yearRows.length === 1 ? "compra" : "compras"} · ${unitsInYear.toLocaleString("es-UY")} ${unitsInYear === 1 ? "unidad" : "unidades"}`}
               />
               {ours ? (
-                <SummaryTile tone="ours" label="Tu última adjudicación" value={formatMoney(ours.net, ours.currency)} hint={`${ours.actaUrl ? "sin IVA · " : ""}${ours.quantity} u. · ${formatDate(ours.date)} · ${ours.purchase}`} />
+                <SummaryTile tone="ours" label="Tu última adjudicación" value={formatMoney(ours.net, ours.currency)} hint={`${ours.official ? "sin IVA · " : ""}${ours.quantity} u. · ${formatDate(ours.date)} · ${ours.purchase}`} />
               ) : (
                 <SummaryTile tone="ours" label="Tu última adjudicación" value="—" hint="No ganaste ninguna de estas compras" />
               )}
@@ -356,9 +366,11 @@ export function ProductWinnersTab({ winners = [] }: ProductWinnersTabProps) {
           }}
         />
 
-        {fromActas && (
+        {(hasActas || hasNotifications) && (
           <p className="text-xs text-muted-foreground">
-            Fuente de las compras de la IMM: actas de adjudicación publicadas por ARCE. Moneda y precio con IVA tomados de cada acta.
+            Fuente de las compras de la IMM:{" "}
+            {[hasActas && "actas de adjudicación publicadas por ARCE", hasNotifications && "notificaciones de adjudicación de la IMM (con N° de material SAP)"].filter(Boolean).join(" y ")}.
+            {" "}Moneda y precio con IVA tomados de cada documento.
           </p>
         )}
       </CardContent>
