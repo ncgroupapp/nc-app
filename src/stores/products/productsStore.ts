@@ -22,7 +22,8 @@ export const useProductsStore = create<ProductsStore>((set, get) => ({
   fetchProducts: async (page = 1, search?: string, providerId?: number) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await productsService.getAll({ page, search, providerId });
+      // 12 per page: fills whole rows of the products grid (2, 3 or 4 columns)
+      const response = await productsService.getAll({ page, search, providerId, limit: 12 });
       set({
         products: response.data,
         pagination: response.meta,

@@ -60,7 +60,7 @@ function getPaginationItems(page: number, totalPages: number): (number | 'ellips
   return items
 }
 
-function TablePagination({
+export function TablePagination({
   page,
   limit,
   total,
