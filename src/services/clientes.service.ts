@@ -9,7 +9,34 @@ export interface ClientFilters {
   search?: string;
 }
 
+export interface ClientStats {
+  clientId: number;
+  licitations: number;
+  awarded: number;
+  pending: number;
+  lastLicitation: string | null;
+  /** Billing of the last 12 months, per currency */
+  billed: Array<{ currency: string; total: number; documents: number }>;
+}
+
+export interface ClientsSummary {
+  clients: number;
+  clientsWithLicitations: number;
+  licitations: number;
+  pending: number;
+  /** Quoted and still without a result */
+  quoted: number;
+  awarded: number;
+  billedLast12Months: Array<{ currency: string; total: number; documents: number; clients: number }>;
+  perClient: ClientStats[];
+}
+
 export const clientesService = {
+  getSummary: async (): Promise<ClientsSummary> => {
+    const response = await api.get<ApiResponse<ClientsSummary>>('/clients/summary');
+    return response.data.data;
+  },
+
   /** Logo already prepared with prepareLogo (PNG). */
   uploadLogo: async (id: string | number, logo: Blob): Promise<Cliente> => {
     const form = new FormData();

@@ -11,6 +11,8 @@ export interface Proveedor {
   direccion?: string;
   brand?: string;
   brands?: string[];
+  /** How many products it supplies (sent with the providers list) */
+  productCount?: number;
   createdAt: string;
   updated_at: string;
   contacts?: Array<{
