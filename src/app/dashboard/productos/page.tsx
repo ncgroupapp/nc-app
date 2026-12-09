@@ -27,7 +27,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { MultiSelectSearch } from '@/components/ui/multi-select-search'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { showSnackbar } from '@/components/ui/snackbar'
 import { handleActionError } from '@/lib/error-handler'
@@ -474,60 +473,62 @@ function ProductosPageContent() {
         )}
       </FadeIn>
 
-      {/* Product card on the side: opened from a card or a row, without leaving the page */}
-      <Sheet open={!!selectedProduct} onOpenChange={(open) => { if (!open) setSelectedProduct(null) }}>
-        <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
+      {/* Product card in the middle of the screen: opened from a card or a row, without leaving the page */}
+      <Dialog open={!!selectedProduct} onOpenChange={(open) => { if (!open) setSelectedProduct(null) }}>
+        <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-3xl">
           {selectedProduct && (
-            <>
-              <ProductImage src={selectedProduct.images?.[0]} alt={selectedProduct.name} className="h-64 w-full shrink-0 p-6" />
-              <SheetHeader className="gap-2 px-6 pt-5">
-                <p className="font-mono text-xs font-semibold text-muted-foreground">{selectedProduct.code || 'Sin código'}</p>
-                <SheetTitle className="text-xl leading-snug text-brand-navy">{selectedProduct.name}</SheetTitle>
-                <SheetDescription className="sr-only">Ficha del producto</SheetDescription>
-                <div className="flex flex-wrap items-center gap-2">
-                  <BrandChips brand={selectedProduct.brand} model={selectedProduct.model} />
-                  <StockBadge stock={selectedProduct.stockQuantity} />
+            <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+              <ProductImage src={selectedProduct.images?.[0]} alt={selectedProduct.name} className="h-64 w-full p-6 md:h-full md:min-h-[420px] md:rounded-l-lg" />
+              <div className="flex min-w-0 flex-col">
+                <DialogHeader className="gap-2 px-6 pt-6 text-left">
+                  <p className="font-mono text-xs font-semibold text-muted-foreground">{selectedProduct.code || 'Sin código'}</p>
+                  <DialogTitle className="pr-6 text-2xl leading-snug text-brand-navy">{selectedProduct.name}</DialogTitle>
+                  <DialogDescription className="sr-only">Ficha del producto</DialogDescription>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <BrandChips brand={selectedProduct.brand} model={selectedProduct.model} />
+                    <StockBadge stock={selectedProduct.stockQuantity} />
+                  </div>
+                </DialogHeader>
+                <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-3 px-6 py-5 text-sm">
+                  <dt className="text-muted-foreground">Proveedores</dt>
+                  <dd className="font-medium">{providerNames(selectedProduct)}</dd>
+                  <dt className="text-muted-foreground">Stock</dt>
+                  <dd className="font-medium">{selectedProduct.stockQuantity ?? 0} unidades</dd>
+                  {selectedProduct.details && (
+                    <>
+                      <dt className="text-muted-foreground">Detalles</dt>
+                      <dd className="whitespace-pre-line font-medium">{selectedProduct.details}</dd>
+                    </>
+                  )}
+                  {selectedProduct.observations && (
+                    <>
+                      <dt className="text-muted-foreground">Observaciones</dt>
+                      <dd className="whitespace-pre-line font-medium">{selectedProduct.observations}</dd>
+                    </>
+                  )}
+                </dl>
+                <div className="mt-auto flex flex-wrap gap-2 border-t px-6 py-4">
+                  <Button className="flex-1" onClick={() => handleView(selectedProduct)}>
+                    Ver ficha completa
+                  </Button>
+                  <Button variant="outline" className="flex-1" onClick={() => handleEdit(selectedProduct)}>
+                    <Pencil className="mr-2 h-4 w-4" /> Editar
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="text-red-600 hover:text-red-700"
+                    aria-label={`Eliminar ${selectedProduct.name}`}
+                    onClick={() => handleDelete(selectedProduct.id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
-              </SheetHeader>
-              <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-3 px-6 py-5 text-sm">
-                <dt className="text-muted-foreground">Proveedores</dt>
-                <dd className="font-medium">{providerNames(selectedProduct)}</dd>
-                <dt className="text-muted-foreground">Stock</dt>
-                <dd className="font-medium">{selectedProduct.stockQuantity ?? 0} unidades</dd>
-                {selectedProduct.details && (
-                  <>
-                    <dt className="text-muted-foreground">Detalles</dt>
-                    <dd className="whitespace-pre-line font-medium">{selectedProduct.details}</dd>
-                  </>
-                )}
-                {selectedProduct.observations && (
-                  <>
-                    <dt className="text-muted-foreground">Observaciones</dt>
-                    <dd className="whitespace-pre-line font-medium">{selectedProduct.observations}</dd>
-                  </>
-                )}
-              </dl>
-              <div className="mt-auto flex flex-wrap gap-2 border-t px-6 py-4">
-                <Button className="flex-1" onClick={() => handleView(selectedProduct)}>
-                  Ver ficha completa
-                </Button>
-                <Button variant="outline" className="flex-1" onClick={() => handleEdit(selectedProduct)}>
-                  <Pencil className="mr-2 h-4 w-4" /> Editar
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="text-red-600 hover:text-red-700"
-                  aria-label={`Eliminar ${selectedProduct.name}`}
-                  onClick={() => handleDelete(selectedProduct.id)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
               </div>
-            </>
+            </div>
           )}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
         setIsCreateDialogOpen(open);
