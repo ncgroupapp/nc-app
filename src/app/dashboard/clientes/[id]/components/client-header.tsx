@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowLeft, Building2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { ClientLogo } from "@/components/clientes/client-logo";
 import { Cliente } from "@/types";
 
 interface ClientHeaderProps {
@@ -13,30 +14,22 @@ export function ClientHeader({ client }: ClientHeaderProps) {
   const router = useRouter();
 
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-4">
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={() => router.back()}
-          aria-label="Volver"
-          className="h-9 w-9 rounded-full"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">{client.name}</h1>
-          <div className="flex items-center gap-2 mt-1">
-            <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-            <p className="text-muted-foreground font-medium">
-              {client.identifier}
-            </p>
-          </div>
+    <div className="flex items-center gap-4">
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={() => router.back()}
+        aria-label="Volver"
+        className="h-9 w-9 shrink-0 rounded-full"
+      >
+        <ArrowLeft className="h-4 w-4" />
+      </Button>
+      <div className="flex min-w-0 items-center gap-4 rounded-2xl border bg-card p-3 pr-6 shadow-xs">
+        <ClientLogo client={client} className="h-16 w-24 rounded-xl border bg-white p-1.5 sm:h-20 sm:w-32" />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">{client.name}</h1>
+          <p className="mt-1 font-medium text-muted-foreground">{client.identifier ? `RUT ${client.identifier}` : "Sin RUT cargado"}</p>
         </div>
-      </div>
-      
-      <div className="flex items-center gap-2">
-        {/* Aquí se podrían agregar acciones como Editar Cliente si fuera necesario */}
       </div>
     </div>
   );

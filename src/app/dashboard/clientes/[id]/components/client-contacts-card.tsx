@@ -1,6 +1,6 @@
 "use client";
 
-import { UserCircle, Mail, Phone } from "lucide-react";
+import { UserCircle, Mail, MapPin, Phone } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cliente } from "@/types";
 
@@ -14,7 +14,7 @@ export function ClientContactsCard({ contacts }: ClientContactsCardProps) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-lg font-semibold">Contactos Adicionales</CardTitle>
+        <CardTitle className="text-lg font-semibold">Contactos</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {contacts.map((contact, index) => (
@@ -38,6 +38,12 @@ export function ClientContactsCard({ contacts }: ClientContactsCardProps) {
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Phone className="h-3 w-3" aria-hidden="true" />
                   <span>{contact.phone}</span>
+                </div>
+              )}
+              {contact.address && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <MapPin className="h-3 w-3" aria-hidden="true" />
+                  <span>{contact.address}</span>
                 </div>
               )}
             </div>

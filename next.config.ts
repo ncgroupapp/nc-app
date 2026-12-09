@@ -25,8 +25,9 @@ const securityHeaders = [
       "img-src 'self' data: https: blob:",
       `connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com ${apiUrl}`.trim(),
       "font-src 'self' data:",
-      // PDF previews (remitos, facturas, certificados) are shown from blob: URLs inside an iframe
-      "frame-src 'self' blob:",
+      // PDF previews (remitos, facturas, certificados) are shown from blob: URLs inside an iframe;
+      // the client's location is a Google Maps embed
+      "frame-src 'self' blob: https://www.google.com/maps https://maps.google.com/maps",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
