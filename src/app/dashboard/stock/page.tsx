@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { AlertTriangle, ArrowRight, Package, Receipt, ReceiptText, Truck, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { DataTable, DataTableColumn, TablePagination } from '@/components/ui/data-table'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -85,6 +86,66 @@ function UnitsPill({ units }: { units: number }) {
     >
       {units}
     </span>
+  )
+}
+
+/** The product in stock in the middle of the screen: photo, units, cost and last purchase */
+function StockProductDialog({ item, onClose, onView, onPurchases }: { item: StockItem | null; onClose: () => void; onView: (item: StockItem) => void; onPurchases: (item: StockItem) => void }) {
+  const purchase = item?.lastPurchase
+  return (
+    <Dialog open={!!item} onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-3xl">
+        {item && (
+          <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+            <ProductImage src={item.image} alt={item.name} className="h-64 w-full p-6 md:h-full md:min-h-[420px] md:rounded-l-lg" />
+            <div className="flex min-w-0 flex-col">
+              <DialogHeader className="gap-2 px-6 pt-6 text-left">
+                <p className="font-mono text-xs font-semibold text-muted-foreground">{item.code || 'Sin código'}</p>
+                <DialogTitle className="pr-6 text-2xl leading-snug text-brand-navy">{item.name}</DialogTitle>
+                <DialogDescription className="sr-only">Producto en stock</DialogDescription>
+                <div className="flex flex-wrap items-center gap-2">
+                  <BrandChips brand={item.brand} model={item.model} />
+                  <UnitsPill units={item.stockQuantity} />
+                  <span className="text-xs text-muted-foreground">unidades</span>
+                </div>
+              </DialogHeader>
+              <dl className="mx-6 mt-5 grid grid-cols-2 gap-3 rounded-xl bg-muted/50 p-4 text-sm">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Último costo</dt>
+                  <dd className="mt-0.5 font-semibold tabular-nums">{purchase ? formatMoney(purchase.unitCost, purchase.currency) : 'Sin costo'}</dd>
+                </div>
+                <div className="text-right">
+                  <dt className="text-xs text-muted-foreground">Valor en stock</dt>
+                  <dd className="mt-0.5 text-lg font-extrabold tabular-nums text-brand-navy">{purchase ? formatMoney(purchase.unitCost * item.stockQuantity, purchase.currency) : '—'}</dd>
+                </div>
+              </dl>
+              <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-3 px-6 py-5 text-sm">
+                <dt className="text-muted-foreground">Proveedor</dt>
+                <dd className="font-medium">{purchase?.providerName ?? 'Sin compras cargadas'}</dd>
+                {purchase?.purchaseDate && (
+                  <>
+                    <dt className="text-muted-foreground">Última compra</dt>
+                    <dd className="font-medium">
+                      {new Date(purchase.purchaseDate).toLocaleDateString('es-UY', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' })}
+                      {purchase.orderNumber ? ` · Orden ${purchase.orderNumber}` : ''}
+                    </dd>
+                  </>
+                )}
+                <dt className="text-muted-foreground">Compras</dt>
+                <dd className="font-medium">{item.purchasesCount}</dd>
+              </dl>
+              <div className="mt-auto flex flex-wrap gap-2 border-t px-6 py-4">
+                <Button className="flex-1" onClick={() => onView(item)}>Ver ficha completa</Button>
+                <Button variant="outline" className="flex-1" onClick={() => onPurchases(item)}>
+                  <Receipt className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {item.purchasesCount > 0 ? 'Compras' : 'Agregar costo'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -209,6 +270,7 @@ export default function StockPage() {
   const [view, setView] = useState<StockView>('todos')
   const [brand, setBrand] = useState<string | null>(null)
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null)
+  const [openedItem, setOpenedItem] = useState<StockItem | null>(null)
   const [layout, changeLayout] = useProductViewMode('stock-view')
 
   const loadPage = useCallback(
@@ -335,7 +397,7 @@ export default function StockPage() {
       className: 'w-[150px] text-right',
       render: (item) => (
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => router.push(`/dashboard/productos/${item.id}`)}>
+          <Button variant="ghost" size="sm" onClick={() => setOpenedItem(item)}>
             Ver
           </Button>
           {item.purchasesCount > 0 && (
@@ -475,7 +537,7 @@ export default function StockPage() {
                       <li key={item.id}>
                         <StockCard
                           item={item}
-                          onOpen={() => router.push(`/dashboard/productos/${item.id}`)}
+                          onOpen={() => setOpenedItem(item)}
                           onPurchases={() => setSelectedItem(item)}
                         />
                       </li>
@@ -498,6 +560,13 @@ export default function StockPage() {
           </CardContent>
         </Card>
       </FadeIn>
+
+      <StockProductDialog
+        item={openedItem}
+        onClose={() => setOpenedItem(null)}
+        onView={(item) => router.push(`/dashboard/productos/${item.id}`)}
+        onPurchases={(item) => { setOpenedItem(null); setSelectedItem(item) }}
+      />
 
       <StockPurchasesDialog
         item={selectedItem}

@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataTable, DataTableColumn, TablePagination } from '@/components/ui/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { showSnackbar } from '@/components/ui/snackbar'
 
@@ -59,10 +58,12 @@ const missingData = (p: Proveedor) => {
 
 /** A WhatsApp link when the phone says WhatsApp or is a Uruguayan mobile (09…) */
 const whatsappUrl = (phone: string) => {
-  const mobile = phone.match(/(?:whatsapp[^0-9+]*)?(\+?598\s?)?(0?9\d[\d\s]{6,})/i)
-  if (!mobile) return ''
-  const digits = mobile[2].replace(/\D/g, '').replace(/^0/, '')
-  return digits.length >= 8 ? `https://wa.me/598${digits}` : ''
+  // The field may hold several numbers ("2924 7323 / WhatsApp 099 467 806"): take the first mobile one
+  for (const mobile of phone.matchAll(/(\+?598\s?)?\b(0?9\d[\d\s]{6,})/g)) {
+    const digits = mobile[2].replace(/\D/g, '').replace(/^0/, '')
+    if (digits.length === 8) return `https://wa.me/598${digits}`
+  }
+  return ''
 }
 
 function SummaryTile({ label, value, hint, tone = 'plain', onClick }: { label: string; value: React.ReactNode; hint?: string; tone?: 'dark' | 'warn' | 'plain'; onClick?: () => void }) {
@@ -401,21 +402,21 @@ function ProveedoresPageContent() {
         )}
       </FadeIn>
 
-      {/* Provider card on the side */}
-      <Sheet open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null) }}>
-        <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
+      {/* Provider card in the middle of the screen */}
+      <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null) }}>
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-y-auto p-0 sm:max-w-2xl">
           {selected && (
             <>
-              <SheetHeader className="gap-3 border-b px-6 py-5">
+              <DialogHeader className="gap-3 border-b px-6 py-5 pr-12 text-left">
                 <div className="flex items-center gap-3">
                   <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-base font-extrabold text-white">{initials(selected.name)}</span>
                   <div className="min-w-0">
-                    <SheetTitle className="text-lg leading-snug text-brand-navy">{selected.name}</SheetTitle>
-                    <SheetDescription>{countryName(selected.country)}{selected.rut ? ` · RUT ${selected.rut}` : ''}</SheetDescription>
+                    <DialogTitle className="text-lg leading-snug text-brand-navy">{selected.name}</DialogTitle>
+                    <DialogDescription>{countryName(selected.country)}{selected.rut ? ` · RUT ${selected.rut}` : ''}</DialogDescription>
                   </div>
                 </div>
                 <MissingBadge provider={selected} />
-              </SheetHeader>
+              </DialogHeader>
               <div className="space-y-5 px-6 py-5">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl bg-muted/50 p-3"><p className="text-xs text-muted-foreground">Productos</p><p className="text-xl font-extrabold tabular-nums">{selected.productCount ?? selectedProducts?.total ?? 0}</p></div>
@@ -469,8 +470,8 @@ function ProveedoresPageContent() {
               </div>
             </>
           )}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isFormOpen} onOpenChange={(open) => { setIsFormOpen(open); if (!open) setTimeout(() => setEditing(null), 300) }}>
         <DialogContent className="sm:max-w-[600px]">

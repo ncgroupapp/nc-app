@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataTable, DataTableColumn } from '@/components/ui/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { showSnackbar } from '@/components/ui/snackbar'
 
@@ -35,6 +34,7 @@ const money = (currency: string, total: number) =>
 
 const firstEmail = (c: Cliente) => c.email || c.contacts?.find((x) => x.email?.trim())?.email || ''
 const firstPhone = (c: Cliente) => c.phone || c.contacts?.find((x) => x.phone?.trim())?.phone || ''
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-UY', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
 
 function SummaryTile({ label, value, hint, tone = 'plain' }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: 'dark' | 'warn' | 'plain' }) {
@@ -239,8 +239,8 @@ function ClientesPageContent() {
           <div className="space-y-1">
             <p className="font-bold tabular-nums">{s.licitations}</p>
             <div className="flex flex-wrap gap-1">
-              {s.awarded > 0 && <Badge variant="outline" className="rounded-full border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700">{s.awarded} ganadas</Badge>}
-              {s.pending > 0 && <Badge variant="outline" className="rounded-full border-amber-200 bg-amber-50 text-[11px] text-amber-800">{s.pending} pendientes</Badge>}
+              {s.awarded > 0 && <Badge variant="outline" className="rounded-full border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700">{plural(s.awarded, 'ganada', 'ganadas')}</Badge>}
+              {s.pending > 0 && <Badge variant="outline" className="rounded-full border-amber-200 bg-amber-50 text-[11px] text-amber-800">{plural(s.pending, 'pendiente', 'pendientes')}</Badge>}
             </div>
           </div>
         )
@@ -313,26 +313,26 @@ function ClientesPageContent() {
         </div>
       </FadeIn>
 
-      {/* Client card on the side */}
-      <Sheet open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null) }}>
-        <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
+      {/* Client card in the middle of the screen */}
+      <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null) }}>
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-y-auto p-0 sm:max-w-2xl">
           {selected && (
             <>
-              <SheetHeader className="gap-3 border-b px-6 py-5">
+              <DialogHeader className="gap-3 border-b px-6 py-5 pr-12 text-left">
                 <div className="flex items-center gap-3">
                   <ClientLogo client={selected} className="size-12 rounded-xl" />
                   <div className="min-w-0">
-                    <SheetTitle className="text-lg leading-snug text-brand-navy">{selected.name}</SheetTitle>
-                    <SheetDescription>{selected.identifier ? `RUT ${selected.identifier}` : 'Sin RUT'}</SheetDescription>
+                    <DialogTitle className="text-lg leading-snug text-brand-navy">{selected.name}</DialogTitle>
+                    <DialogDescription>{selected.identifier ? `RUT ${selected.identifier}` : 'Sin RUT'}</DialogDescription>
                   </div>
                 </div>
-              </SheetHeader>
+              </DialogHeader>
               <div className="space-y-5 px-6 py-5">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl bg-muted/50 p-3">
                     <p className="text-xs text-muted-foreground">Licitaciones</p>
                     <p className="text-xl font-extrabold tabular-nums">{selectedStats?.licitations ?? 0}</p>
-                    <p className="text-xs text-muted-foreground">{selectedStats?.awarded ?? 0} ganadas · {selectedStats?.pending ?? 0} pendientes</p>
+                    <p className="text-xs text-muted-foreground">{plural(selectedStats?.awarded ?? 0, 'ganada', 'ganadas')} · {plural(selectedStats?.pending ?? 0, 'pendiente', 'pendientes')}</p>
                   </div>
                   <div className="rounded-xl bg-muted/50 p-3">
                     <p className="text-xs text-muted-foreground">Facturado 12 meses</p>
@@ -341,7 +341,7 @@ function ClientesPageContent() {
                     ) : (
                       <p className="text-xl font-extrabold">—</p>
                     )}
-                    <p className="text-xs text-muted-foreground">{selectedStats?.billed.reduce((n, b) => n + b.documents, 0) ?? 0} documentos</p>
+                    <p className="text-xs text-muted-foreground">{plural(selectedStats?.billed.reduce((n, b) => n + b.documents, 0) ?? 0, 'documento', 'documentos')}</p>
                   </div>
                 </div>
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -384,8 +384,8 @@ function ClientesPageContent() {
               </div>
             </>
           )}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isFormOpen} onOpenChange={(open) => { setIsFormOpen(open); if (!open) setTimeout(() => setEditing(null), 300) }}>
         <DialogContent className="sm:max-w-[600px]">
