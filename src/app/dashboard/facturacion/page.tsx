@@ -40,6 +40,7 @@ import { PageHeader } from '@/components/common/page-header'
 import { SearchInput } from '@/components/common/search-input'
 import { CountUp } from '@/components/dashboard/overview/count-up'
 import { BillingDocumentDialog } from '@/components/facturacion/billing-document-dialog'
+import { BillingMonthlyChart } from '@/components/facturacion/billing-monthly-chart'
 import { ClientPicker, PickedClient } from '@/components/facturacion/client-picker'
 import { PdfPreviewDialog, PdfRequest } from '@/components/remitos/pdf-preview-dialog'
 
@@ -369,6 +370,8 @@ export default function FacturacionPage() {
             .map((row) => <TotalsCard key={row.currency} row={row} />)}
         </div>
       )}
+
+      <BillingMonthlyChart />
 
       <Card className="gap-0 overflow-hidden py-0 shadow-sm">
         <CardContent className="p-0">
