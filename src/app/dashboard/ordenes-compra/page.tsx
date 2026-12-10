@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/common/page-header'
 import { SearchInput } from '@/components/common/search-input'
 import { CountUp } from '@/components/dashboard/overview/count-up'
 import { PurchaseOrderDialog } from '@/components/ordenes-compra/purchase-order-dialog'
+import { PurchaseOrdersMonthlyChart } from '@/components/ordenes-compra/purchase-orders-monthly-chart'
 import { PdfPreviewDialog, PdfRequest } from '@/components/remitos/pdf-preview-dialog'
 import { useConfirm } from '@/hooks/use-confirm'
 import { useDebounce } from '@/hooks/use-debounce'
@@ -193,6 +194,9 @@ export default function OrdenesCompraPage() {
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)
         )}
       </FadeIn>
+
+      {/* The totals change when orders are added, edited or deleted, not when searching or paging */}
+      <PurchaseOrdersMonthlyChart refreshKey={metrics && `${metrics.total}|${metrics.amounts.UYU}|${metrics.amounts.USD}`} />
 
       <Card className="gap-0 py-0">
         <CardContent className="p-0">
