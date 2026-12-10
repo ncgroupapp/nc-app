@@ -80,7 +80,7 @@ export interface PurchaseOrderList {
 }
 
 export const purchaseOrdersService = {
-  getAll: async (filters: { search?: string; page?: number; limit?: number } = {}): Promise<PurchaseOrderList> => {
+  getAll: async (filters: { search?: string; licitationId?: number; page?: number; limit?: number } = {}): Promise<PurchaseOrderList> => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
       if (value !== undefined && value !== '') params.append(key, String(value));

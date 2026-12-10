@@ -50,6 +50,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { format } from "date-fns";
 import { uploadInvoiceFile } from "@/lib/firebase";
 import { showSnackbar } from "@/components/ui/snackbar";
+import { LicitationPurchaseOrders } from "@/components/ordenes-compra/licitation-purchase-orders";
 
 interface DeliveryTabProps {
   licitationId: number;
@@ -347,6 +348,10 @@ export const DeliveryTab = ({ licitationId, licitationStatus }: DeliveryTabProps
           )}
         </CardContent>
       </Card>
+
+      <div className="mt-6">
+        <LicitationPurchaseOrders licitationId={licitationId} />
+      </div>
 
       {/* Diálogo de Edición */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
