@@ -25,3 +25,13 @@ export const calcularTotales = (items: QuotationItem[] | undefined): QuotationTo
   
   return { subtotal, iva, total };
 };
+
+/** "USD 3.190,00" for dollars, "$ 28.320,00" for pesos */
+export const formatQuotationAmount = (value: number, currency?: string | null): string => {
+  const amount = Number(value || 0).toLocaleString("es-UY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${currency === "USD" ? "USD" : "$"} ${amount}`;
+};
+
+/** The currency of a quotation: the one its items are quoted in */
+export const getQuotationCurrency = (items: QuotationItem[] | undefined): string | null =>
+  items?.find((item) => item.currency)?.currency ?? null;

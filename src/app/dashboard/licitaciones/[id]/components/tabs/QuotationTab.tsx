@@ -36,7 +36,7 @@ import { Quotation, QuotationItem } from "@/services/cotizaciones.service";
 import { QuotationStatus, QuotationAwardStatus } from "@/types";
 import { QuotationItemForm } from "@/components/quotations";
 import { getStatusParams } from "../../utils/statusHelpers";
-import { calcularTotales } from "../../utils/calculations";
+import { calcularTotales, formatQuotationAmount, getQuotationCurrency } from "../../utils/calculations";
 import { NewItemData } from "../../hooks/useQuotationActions";
 import { QuotationObservationsCard } from "../QuotationObservationsCard";
 import { ItemCostDialog } from "../dialogs/ItemCostDialog";
@@ -105,6 +105,7 @@ export const QuotationTab = ({
   }
 
   const { subtotal, iva, total } = calcularTotales(quotation.items);
+  const quotationCurrency = getQuotationCurrency(quotation.items);
 
   return (
     <div className="space-y-6">
@@ -216,18 +217,23 @@ export const QuotationTab = ({
                             </TableCell>
                             <TableCell className="text-right font-mono text-xs">
                               <div className="flex flex-col items-end">
-                                <span className="text-[10px] text-muted-foreground font-medium uppercase">{item.currency}</span>
                                 <span>
-                                  ${item.awardStatus === QuotationAwardStatus.NOT_AWARDED
-                                    ? (item.competitorInfo?.winnerPrice || 0).toLocaleString()
-                                    : item.priceWithoutIVA.toLocaleString()}
+                                  {formatQuotationAmount(
+                                    item.awardStatus === QuotationAwardStatus.NOT_AWARDED
+                                      ? Number(item.competitorInfo?.winnerPrice || 0)
+                                      : Number(item.priceWithoutIVA),
+                                    item.currency,
+                                  )}
                                 </span>
                               </div>
                             </TableCell>
-                            <TableCell className="text-right font-bold text-sm text-primary">
-                              ${item.awardStatus === QuotationAwardStatus.NOT_AWARDED
-                                ? ((item.competitorInfo?.winnerPrice || 0) * item.quantity).toLocaleString()
-                                : (item.priceWithoutIVA * item.quantity).toLocaleString()}
+                            <TableCell className="text-right font-bold text-sm text-primary whitespace-nowrap">
+                              {formatQuotationAmount(
+                                item.awardStatus === QuotationAwardStatus.NOT_AWARDED
+                                  ? Number(item.competitorInfo?.winnerPrice || 0) * Number(item.quantity)
+                                  : Number(item.priceWithoutIVA) * Number(item.quantity),
+                                item.currency,
+                              )}
                             </TableCell>
                             <TableCell>
                               <div className="flex flex-col gap-1">
@@ -339,17 +345,17 @@ export const QuotationTab = ({
                 <div className="space-y-3">
                   <div className="flex justify-between text-sm font-medium">
                     <span className="text-muted-foreground">Subtotal</span>
-                    <span>${subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span>{formatQuotationAmount(subtotal, quotationCurrency)}</span>
                   </div>
                   <div className="flex justify-between text-sm font-medium">
                     <span className="text-muted-foreground">IVA</span>
-                    <span>${iva.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span>{formatQuotationAmount(iva, quotationCurrency)}</span>
                   </div>
                   <div className="pt-3 border-t border-muted-foreground/20">
                     <div className="flex justify-between items-baseline">
                       <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">Total Oferta</span>
-                      <span className="text-2xl font-black text-primary">
-                        ${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      <span className="text-2xl font-black text-primary whitespace-nowrap">
+                        {formatQuotationAmount(total, quotationCurrency)}
                       </span>
                     </div>
                   </div>
