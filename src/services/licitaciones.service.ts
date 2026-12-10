@@ -126,7 +126,18 @@ export interface CostComparisonProduct {
   offers: CostComparisonOffer[];
 }
 
+/** Quoted amount (with IVA) per month of one year, status and currency */
+export interface LicitationMonthlyAmounts {
+  firstYear: number;
+  months: Array<{ month: number; status: LicitationStatus; currency: string; total: number; count: number }>;
+}
+
 export const licitacionesService = {
+  getMonthlyAmounts: async (year: number): Promise<LicitationMonthlyAmounts> => {
+    const response = await api.get<ApiResponse<LicitationMonthlyAmounts>>('/licitations/monthly-amounts', { params: { year } });
+    return response.data.data;
+  },
+
   /** Licitations per status over all of them. */
   getStatusCounts: async (): Promise<Record<LicitationStatus, number>> => {
     const response = await api.get<ApiResponse<Record<LicitationStatus, number>>>('/licitations/status-counts');

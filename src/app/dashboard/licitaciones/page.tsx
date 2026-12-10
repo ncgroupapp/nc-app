@@ -53,6 +53,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { TimePicker } from "@/components/ui/time-picker";
 import { format } from "date-fns";
 import { FadeIn } from "@/components/common/fade-in";
+import { LicitationsMonthlyCharts } from "@/components/licitaciones/licitations-monthly-charts";
 import { useConfirm } from "@/hooks/use-confirm";
 
 // Map backend status to Spanish display labels
@@ -894,6 +895,11 @@ function LicitacionesContent() {
           );
         })}
       </div>
+
+      {/* Monthly amounts per status */}
+      <FadeIn delay={400}>
+        <LicitationsMonthlyCharts />
+      </FadeIn>
 
       {/* Filters */}
       <FadeIn delay={500}>
