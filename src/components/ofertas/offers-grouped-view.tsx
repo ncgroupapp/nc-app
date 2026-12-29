@@ -263,6 +263,7 @@ function ProductOffers({
               <span className="truncate">{offer.provider?.name || "Proveedor"}</span>
               {isForeignProvider(offer) && <span className={pill}>{offer.provider?.country}</span>}
               <span className={pill}>{offer.quantity} u.</span>
+              {offer.loadedBy && <span className={pill}>Cargó {offer.loadedBy}</span>}
             </span>
             <span className="truncate text-xs">
               {origin.length > 0 ? (

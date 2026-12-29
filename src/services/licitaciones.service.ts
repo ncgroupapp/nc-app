@@ -114,6 +114,8 @@ export interface CostComparisonOffer {
   /** Delivery time in days. */
   delivery: number;
   origin: string | null;
+  /** Person who loaded the offer (null in older offers). */
+  loadedBy: string | null;
 }
 
 export interface CostComparisonProduct {

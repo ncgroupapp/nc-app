@@ -15,8 +15,9 @@ import {
   Percent,
   Hash,
   Tag,
+  UserRound,
 } from "lucide-react";
-import { CreateOfferDto, Offer } from "@/services/offers.service";
+import { CreateOfferDto, Offer, OFFER_LOADERS } from "@/services/offers.service";
 import { productsService, Product } from "@/services/products.service";
 import { proveedoresService } from "@/services/proveedores.service";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -60,6 +61,7 @@ export function OfferForm({
   isLoading = false,
 }: OfferFormProps) {
   const [formData, setFormData] = useState<OfferFormState>({
+    loadedBy: "",
     name: "",
     productId: 0,
     providerId: 0,
@@ -89,6 +91,7 @@ export function OfferForm({
         : undefined;
 
       setFormData({
+        loadedBy: initialData.loadedBy || "",
         name: initialData.name || "",
         productId: initialData.productId || 0,
         providerId: initialData.providerId || 0,
@@ -105,6 +108,7 @@ export function OfferForm({
       setDialogProviderSearch(initialData.provider?.name || "");
     } else {
       setFormData({
+        loadedBy: "",
         name: prefill?.name || "",
         productId: prefill?.productId || 0,
         providerId: 0,
@@ -161,6 +165,7 @@ export function OfferForm({
   };
 
   const isFormValid =
+    formData.loadedBy !== "" &&
     formData.name?.trim() !== "" &&
     formData.productId > 0 &&
     formData.providerId > 0 &&
@@ -174,6 +179,38 @@ export function OfferForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="space-y-5">
+        {/* Quién carga la oferta */}
+        <div className="space-y-2">
+          <Label
+            htmlFor="loadedBy"
+            className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2"
+          >
+            <UserRound className="h-3 w-3" />
+            Cargada por
+            <span className="text-red-500">*</span>
+          </Label>
+          <Select
+            value={formData.loadedBy}
+            onValueChange={(val) =>
+              val && setFormData((prev) => ({ ...prev, loadedBy: val }))
+            }
+          >
+            <SelectTrigger
+              id="loadedBy"
+              className="h-10 w-full bg-background border-primary/20 focus:ring-primary"
+            >
+              <SelectValue placeholder="Elegí quién carga la oferta" />
+            </SelectTrigger>
+            <SelectContent>
+              {OFFER_LOADERS.map((person) => (
+                <SelectItem key={person} value={person}>
+                  {person}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         {/* Identificación y Fecha */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">

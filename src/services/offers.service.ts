@@ -4,6 +4,14 @@ import { Proveedor } from '@/types/proveedor';
 import { Product } from './products.service';
 import { Currency } from '@/types/enums';
 
+/** People who load offers. Keep in sync with OFFER_LOADERS in the backend. */
+export const OFFER_LOADERS = [
+  'NICOLAS CORNALINO',
+  'MIGUEL CORNALINO',
+  'GASTON MARIOTTINI',
+  'NICOLAS MARIOTTINI',
+] as const;
+
 // Types matching backend entities
 export interface Offer {
   id: number;
@@ -21,6 +29,8 @@ export interface Offer {
   origin?: string;
   /** Brand offered by the provider. */
   brand?: string;
+  /** Person who loaded the offer (empty in older offers). */
+  loadedBy?: string | null;
   delivery?: number; // Days for delivery
   deliveryDate?: string;
   createdAt: string;
@@ -36,6 +46,7 @@ export interface OfferFilters {
 }
 
 export interface CreateOfferDto {
+  loadedBy: string;
   name?: string;
   productId: number;
   providerId: number;

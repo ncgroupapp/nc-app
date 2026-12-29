@@ -152,6 +152,7 @@ export function CostComparisonTab({ licitationId, callNumber }: CostComparisonTa
                       <TableHead className="text-right">Total</TableHead>
                       <TableHead>Plazo de entrega</TableHead>
                       <TableHead>Origen</TableHead>
+                      <TableHead>Cargada por</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -192,6 +193,9 @@ export function CostComparisonTab({ licitationId, callNumber }: CostComparisonTa
                             </span>
                           </TableCell>
                           <TableCell>{offer.origin || <span className="text-muted-foreground">-</span>}</TableCell>
+                          <TableCell className="whitespace-nowrap text-xs">
+                            {offer.loadedBy || <span className="text-muted-foreground">Sin dato</span>}
+                          </TableCell>
                         </TableRow>
                       );
                     })}
