@@ -18,6 +18,7 @@ import {
   Link2,
   Lock,
   LockOpen,
+  Trash2,
 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -139,6 +140,28 @@ export function ImportacionDetailClient({
     }
   }
 
+  const [isDeleting, setIsDeleting] = useState(false)
+
+  const handleDelete = async () => {
+    const pdfs = documents?.length ?? 0
+    const accepted = await confirm({
+      title: `Eliminar carpeta ${importacion.folder}`,
+      message: `Se van a eliminar la carpeta${pdfs > 0 ? `, sus costos y ${pdfs === 1 ? 'su PDF' : `sus ${pdfs} PDF`}` : ' y sus costos'}. No se puede deshacer.`,
+      confirmText: 'Eliminar',
+      variant: 'destructive',
+    })
+    if (!accepted) return
+    setIsDeleting(true)
+    try {
+      await importacionesService.delete(importacion.id.toString())
+      showSnackbar('Carpeta eliminada', 'success')
+      router.push('/dashboard/importaciones')
+    } catch (error) {
+      handleActionError(error, 'No se pudo eliminar la carpeta')
+      setIsDeleting(false)
+    }
+  }
+
   const nextEstado = NEXT_ESTADO[importacion.status]
 
   const handleChangeEstado = async () => {
@@ -167,7 +190,7 @@ export function ImportacionDetailClient({
       {/* Header */}
       <FadeIn direction="none">
         <PageHeader
-          title={`Importación ${importacion.folder}`}
+          title={importacion.folder}
           subtitle={
             <span className="flex flex-wrap items-center gap-2">
               <Badge variant={ESTADO_COLORS[importacion.status]}>{importacion.status}</Badge>
@@ -211,6 +234,10 @@ export function ImportacionDetailClient({
                 <Edit className="size-4" />
                 Editar
               </Button>
+              <Button variant="destructive" onClick={handleDelete} disabled={isDeleting || documents === null} className="gap-2">
+                <Trash2 className="size-4" />
+                {isDeleting ? 'Eliminando...' : 'Eliminar'}
+              </Button>
             </div>
           }
         />
@@ -222,9 +249,12 @@ export function ImportacionDetailClient({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <DetailItem
               icon={FileText}
-              label="Carpeta / Folio"
+              label="Número de carpeta"
               value={importacion.folder}
             />
+            {importacion.brokerFolder && (
+              <DetailItem icon={FileText} label="Carpeta del despachante" value={importacion.brokerFolder} />
+            )}
             <DetailItem
               icon={Building2}
               label="Proveedor"

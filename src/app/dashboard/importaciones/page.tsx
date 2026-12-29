@@ -29,6 +29,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { useConfirm } from '@/hooks/use-confirm'
 import { useDebounce } from '@/hooks/use-debounce'
 import { useImportacionesStore } from '@/stores/importaciones/importacionesStore'
+import { handleActionError } from '@/lib/error-handler'
 import { formatCalendarDate } from '@/lib/utils'
 import { proveedoresService } from '@/services/proveedores.service'
 import { Importacion } from '@/types/importacion'
@@ -135,7 +136,8 @@ export default function ImportacionesPage() {
   const handleDelete = async (id: string) => {
     const confirmed = await confirm({
       title: 'Eliminar Importación',
-      message: '¿Está seguro que desea eliminar esta importación? Se eliminarán todos los costos y asociaciones.',
+      message: 'Se van a eliminar la carpeta, sus costos y sus PDF. No se puede deshacer.',
+      confirmText: 'Eliminar',
       variant: 'destructive',
     })
 
@@ -143,8 +145,8 @@ export default function ImportacionesPage() {
       try {
         await deleteImportacion(id)
         showSnackbar('Importación eliminada correctamente', 'success')
-      } catch {
-        showSnackbar('Error al eliminar la importación', 'error')
+      } catch (error) {
+        handleActionError(error, 'Error al eliminar la importación')
       }
     }
   }
@@ -157,8 +159,8 @@ export default function ImportacionesPage() {
   const columns: DataTableColumn<Importacion>[] = [
     {
       key: "folder",
-      header: "Carpeta / Folio",
-      className: "font-medium w-[140px]",
+      header: "Carpeta",
+      className: "font-medium w-[240px]",
       render: (imp) => (
         <span className="flex items-center gap-2">
           {imp.folder}

@@ -22,7 +22,7 @@ import { showSnackbar } from '@/components/ui/snackbar'
 import { parseCalendarDate } from '@/lib/utils'
 
 import { BrokerInvoiceReader, ReadInvoice } from '@/components/importaciones/broker-invoice-reader'
-import { BrokerCostKey } from '@/services/importaciones.service'
+import { BrokerCostKey, importacionesService } from '@/services/importaciones.service'
 import { proveedoresService } from '@/services/proveedores.service'
 import { productsService } from '@/services/products.service'
 import { CreateImportacionForm, Importacion } from '@/types/importacion'
@@ -38,6 +38,7 @@ interface FormProductRow {
 
 interface ImportacionFormState {
   folder: string
+  brokerFolder: string
   providerId: string
   transport: string
   arbitrage: string
@@ -205,6 +206,7 @@ export function ImportacionForm({
 
   const [form, setForm] = useState<ImportacionFormState>({
     folder: defaultValues?.folder ?? '',
+    brokerFolder: defaultValues?.brokerFolder ?? '',
     providerId: defaultValues?.providerId?.toString() ?? '',
     transport: defaultValues?.transport ?? '',
     arbitrage: defaultValues?.arbitrage?.toString() ?? '',
@@ -239,6 +241,15 @@ export function ImportacionForm({
       name: p.name || '',
     })) ?? [],
   })
+
+  // The server gives the number on save; this only shows the one that is next
+  const isNew = !defaultValues
+  const [nextFolder, setNextFolder] = useState('')
+  useEffect(() => {
+    if (!isNew) return
+    importacionesService.getNextFolder().then(setNextFolder).catch(() => undefined)
+  }, [isNew])
+  const isCorrelative = isNew || /^N° \d+\/\d{4} /.test(defaultValues.folder)
 
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -337,7 +348,7 @@ export function ImportacionForm({
     setForm((prev) => {
       const filled: ImportacionFormState = {
         ...prev,
-        folder: prev.folder || added.folder || '',
+        brokerFolder: prev.brokerFolder || added.folder || '',
         exchangeRate: isUsd ? rate.toString() : prev.exchangeRate,
         totalWeight: prev.totalWeight || added.weight?.toString() || '',
         importDate: prev.importDate ?? parseCalendarDate(added.issueDate ?? undefined),
@@ -447,7 +458,7 @@ export function ImportacionForm({
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {}
 
-    if (!form.folder.trim()) newErrors.folder = 'La carpeta/folio es obligatoria'
+    if (defaultValues && !form.folder.trim()) newErrors.folder = 'La carpeta/folio es obligatoria'
     if (!form.providerId) newErrors.providerId = 'El proveedor es obligatorio'
     if (!form.transport.trim()) newErrors.transport = 'El transportista es obligatorio'
     if (!form.exchangeRate || parseN(form.exchangeRate) <= 0)
@@ -480,7 +491,8 @@ export function ImportacionForm({
     if (!validate()) return
 
     const payload: CreateImportacionForm = {
-      folder: form.folder.trim(),
+      folder: defaultValues ? form.folder.trim() : undefined,
+      brokerFolder: form.brokerFolder.trim(),
       providerId: Number(form.providerId),
       transport: form.transport.trim(),
       arbitrage: form.arbitrage || undefined,
@@ -534,14 +546,25 @@ export function ImportacionForm({
         <CardContent>
           <FormGrid columns={2}>
             <FormFieldWrapper
-              label="Carpeta / Folio"
-              required
+              label="Número de carpeta"
               error={errors.folder}
+              description={isNew ? 'Correlativo: se asigna al guardar' : undefined}
             >
               <Input
-                value={form.folder}
+                value={isNew ? nextFolder : form.folder}
                 onChange={(e) => setField('folder', e.target.value)}
-                placeholder="Ej: 2024-001"
+                readOnly={isCorrelative}
+                className={isCorrelative ? 'bg-muted' : undefined}
+                placeholder="Automático"
+              />
+            </FormFieldWrapper>
+
+            <FormFieldWrapper label="Carpeta del despachante">
+              <Input
+                value={form.brokerFolder}
+                onChange={(e) => setField('brokerFolder', e.target.value)}
+                maxLength={50}
+                placeholder="Se completa con la factura"
               />
             </FormFieldWrapper>
 

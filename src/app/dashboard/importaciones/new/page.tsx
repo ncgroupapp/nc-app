@@ -27,7 +27,7 @@ export default function NuevaImportacionPage() {
         await importacionesService.uploadDocument(created.id, 'factura_despachante', file).catch(() => { failed++ })
       }
       if (failed > 0) showSnackbar('La carpeta se creó, pero no se pudo guardar el PDF. Subilo desde Documentos', 'error')
-      else showSnackbar('Importación creada correctamente', 'success')
+      else showSnackbar(`Carpeta ${created.folder} creada`, 'success')
       router.push(`/dashboard/importaciones/${created.id}`)
     } catch (error: unknown) {
       console.error('Error creating importacion:', error)

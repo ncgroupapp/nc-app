@@ -5,7 +5,10 @@ import { Licitacion } from './licitacion';
 // Backend Response Type (camelCase English) - this IS the main type
 export interface Importacion {
   id: number
+  /** Correlative number: N° 001/2027 NC GROUP SAS */
   folder: string
+  /** Number the customs broker gives to the same import */
+  brokerFolder?: string | null
   providerId: number
   transport: string
   arbitrage: string
@@ -117,7 +120,9 @@ export interface ImportacionProducto {
 }
 
 export interface CreateImportacionForm {
-  folder: string
+  /** Only when editing: a new folder gets the next number */
+  folder?: string
+  brokerFolder?: string
   providerId: number | string
   transport: string
   arbitrage?: string

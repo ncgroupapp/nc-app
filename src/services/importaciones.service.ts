@@ -146,6 +146,11 @@ export const importacionesService = {
     return response.data.data
   },
 
+  getNextFolder: async (): Promise<string> => {
+    const response = await api.get<ApiResponse<{ folder: string }>>('/imports/next-folder')
+    return response.data.data.folder
+  },
+
   readBrokerInvoice: async (file: File): Promise<BrokerInvoice> => {
     const response = await api.post<ApiResponse<BrokerInvoice>>('/imports/read-broker-invoice', fileForm(file), MULTIPART)
     return response.data.data
