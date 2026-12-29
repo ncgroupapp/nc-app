@@ -159,7 +159,12 @@ export default function ImportacionesPage() {
       key: "folder",
       header: "Carpeta / Folio",
       className: "font-medium w-[140px]",
-      render: (imp) => <span>{imp.folder}</span>,
+      render: (imp) => (
+        <span className="flex items-center gap-2">
+          {imp.folder}
+          {imp.closedAt && <Badge variant="secondary">Cerrada</Badge>}
+        </span>
+      ),
     },
     {
       key: "provider",

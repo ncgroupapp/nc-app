@@ -58,6 +58,8 @@ export interface Importacion {
   internalFreight: string | number
   vatSubject: string | number
   subtotalC: string | number
+  /** Set when the folder is closed */
+  closedAt?: string | null
   createdAt: string
   updatedAt: string
   provider?: Proveedor
@@ -132,23 +134,23 @@ export interface CreateImportacionForm {
   freightUsd?: number | string
   insuranceOrigin?: number | string
   insuranceUsd?: number | string
-  advanceVatRate: number | string
-  transitGuideRate: number | string
-  imaduniRate: number | string
-  vatRate: number | string
-  surchargeRate: number | string
-  consularFeesRate: number | string
-  tcuRate: number | string
-  auriStampsRate: number | string
-  tsaRate: number | string
+  advanceVat: number
+  transitGuide: number
+  imaduni: number
+  vat: number
+  surcharge: number
+  consularFees: number
+  tcu: number
+  auriStamps: number
+  tsa: number
   bankCharges: number | string
   otherExemptPayments?: { otros_pagos_exentos: number }
-  dispatchExpensesRate: number | string
-  customsSurchargeRate: number | string
-  feesRate: number | string
-  externalFreightRate: number | string
-  insuranceTaxRate: number | string
-  internalFreightRate: number | string
+  dispatchExpenses: number
+  customsSurcharge: number
+  fees: number
+  externalFreight: number
+  insuranceTax: number
+  internalFreight: number
   // Products
   productIds: (string | number)[]
   licitationIds?: (string | number)[]

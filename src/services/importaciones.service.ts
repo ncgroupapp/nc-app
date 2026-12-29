@@ -2,44 +2,65 @@ import api from '@/lib/axios'
 import { ApiResponse, PaginatedResponse } from '@/types/api'
 import { Importacion, CreateImportacionForm } from '@/types/importacion'
 
-const LEGACY_RATE_KEYS: Array<[string, keyof CreateImportacionForm]> = [
-  ['advanceVat', 'advanceVatRate'],
-  ['transitGuide', 'transitGuideRate'],
-  ['imaduni', 'imaduniRate'],
-  ['vat', 'vatRate'],
-  ['surcharge', 'surchargeRate'],
-  ['consularFees', 'consularFeesRate'],
-  ['tcu', 'tcuRate'],
-  ['auriStamps', 'auriStampsRate'],
-  ['tsa', 'tsaRate'],
-  ['dispatchExpenses', 'dispatchExpensesRate'],
-  ['customsSurcharge', 'customsSurchargeRate'],
-  ['fees', 'feesRate'],
-  ['externalFreight', 'externalFreightRate'],
-  ['insuranceTax', 'insuranceTaxRate'],
-  ['internalFreight', 'internalFreightRate'],
-]
-
 const toIsoDate = (date: string): string => {
   if (!date) return new Date().toISOString()
   if (date.includes('T')) return date
   return `${date}T00:00:00.000Z`
 }
 
-const normalizeImportPayload = (
-  data: Partial<CreateImportacionForm>,
-): Partial<CreateImportacionForm> => {
-  const payload: Record<string, unknown> = { ...data }
+export type ImportDocumentType = 'factura_despachante' | 'factura_mercaderia' | 'otro'
 
-  for (const [legacyKey, rateKey] of LEGACY_RATE_KEYS) {
-    if (payload[rateKey] === undefined && payload[legacyKey] !== undefined) {
-      payload[rateKey] = payload[legacyKey]
-    }
-    delete payload[legacyKey]
-  }
-
-  return payload as Partial<CreateImportacionForm>
+export interface ImportDocument {
+  id: number
+  importId: number
+  type: ImportDocumentType
+  fileName: string
+  fileSize: number
+  createdAt: string
 }
+
+export type BrokerCostKey =
+  | 'advanceVat'
+  | 'transitGuide'
+  | 'imaduni'
+  | 'vat'
+  | 'surcharge'
+  | 'consularFees'
+  | 'tcu'
+  | 'auriStamps'
+  | 'tsa'
+  | 'otherExempt'
+  | 'dispatchExpenses'
+  | 'customsSurcharge'
+  | 'fees'
+  | 'externalFreight'
+  | 'insuranceTax'
+  | 'internalFreight'
+
+/** What the API reads from a customs broker invoice; it is not stored */
+export interface BrokerInvoice {
+  number: string | null
+  issueDate: string | null
+  folder: string | null
+  dua: string | null
+  currency: 'UYU' | 'USD'
+  exchangeRate: number | null
+  cifUsd: number | null
+  weight: number | null
+  supplier: string | null
+  costs: Partial<Record<BrokerCostKey, number>>
+  otherConcepts: string[]
+  unknown: { concept: string; amount: number }[]
+  total: number | null
+  balanced: boolean
+}
+
+const fileForm = (file: File): FormData => {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  return form
+}
+const MULTIPART = { headers: { 'Content-Type': 'multipart/form-data' } }
 
 export interface ImportacionFilters {
   page?: number
@@ -80,7 +101,7 @@ export const importacionesService = {
 
   create: async (data: CreateImportacionForm): Promise<Importacion> => {
     const payload = {
-      ...normalizeImportPayload(data),
+      ...data,
       importDate: toIsoDate(data.importDate),
     }
     const response = await api.post<ApiResponse<Importacion>>('/imports', payload)
@@ -105,7 +126,7 @@ export const importacionesService = {
     }
 
     const payload = {
-      ...normalizeImportPayload(data),
+      ...data,
       importDate: toIsoDate(data.importDate),
     }
     const response = await api.patch<ApiResponse<Importacion>>(
@@ -113,6 +134,44 @@ export const importacionesService = {
       payload,
     )
     return response.data.data
+  },
+
+  close: async (id: number): Promise<Importacion> => {
+    const response = await api.post<ApiResponse<Importacion>>(`/imports/${id}/close`)
+    return response.data.data
+  },
+
+  reopen: async (id: number): Promise<Importacion> => {
+    const response = await api.post<ApiResponse<Importacion>>(`/imports/${id}/reopen`)
+    return response.data.data
+  },
+
+  readBrokerInvoice: async (file: File): Promise<BrokerInvoice> => {
+    const response = await api.post<ApiResponse<BrokerInvoice>>('/imports/read-broker-invoice', fileForm(file), MULTIPART)
+    return response.data.data
+  },
+
+  getDocuments: async (id: number): Promise<ImportDocument[]> => {
+    const response = await api.get<ApiResponse<ImportDocument[]>>(`/imports/${id}/documents`)
+    return response.data.data
+  },
+
+  uploadDocument: async (id: number, type: ImportDocumentType, file: File): Promise<ImportDocument> => {
+    const response = await api.post<ApiResponse<ImportDocument>>(
+      `/imports/${id}/documents?type=${type}`,
+      fileForm(file),
+      MULTIPART,
+    )
+    return response.data.data
+  },
+
+  getDocumentFile: async (id: number, documentId: number): Promise<Blob> => {
+    const response = await api.get(`/imports/${id}/documents/${documentId}/file`, { responseType: 'blob' })
+    return new Blob([response.data], { type: 'application/pdf' })
+  },
+
+  deleteDocument: async (id: number, documentId: number): Promise<void> => {
+    await api.delete(`/imports/${id}/documents/${documentId}`)
   },
 
   delete: async (id: string): Promise<void> => {

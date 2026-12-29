@@ -8,6 +8,8 @@ import { PageHeader } from '@/components/common/page-header'
 import { ImportacionForm } from '../../../../../components/importaciones/importacion-form'
 import { showSnackbar } from '@/components/ui/snackbar'
 
+import { importacionesService } from '@/services/importaciones.service'
+import { handleActionError } from '@/lib/error-handler'
 import { useImportacionesStore } from '@/stores/importaciones/importacionesStore'
 import { Importacion, CreateImportacionForm } from '@/types/importacion'
 
@@ -20,15 +22,21 @@ export function EditImportacionClient({ importacion }: EditImportacionClientProp
   const { updateImportacion } = useImportacionesStore()
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = async (data: CreateImportacionForm) => {
+  const handleSubmit = async (data: CreateImportacionForm, brokerInvoices: File[]) => {
     setIsLoading(true)
     try {
       await updateImportacion(importacion.id.toString(), data)
-      showSnackbar('Importación actualizada correctamente', 'success')
+      let failed = 0
+      for (const file of brokerInvoices) {
+        await importacionesService.uploadDocument(importacion.id, 'factura_despachante', file).catch(() => { failed++ })
+      }
+      if (failed > 0) showSnackbar('Los datos se guardaron, pero no el PDF. Subilo desde Documentos', 'error')
+      else showSnackbar('Importación actualizada correctamente', 'success')
       router.push(`/dashboard/importaciones/${importacion.id}`)
+      router.refresh()
     } catch (error: unknown) {
       console.error('Error updating importacion:', error)
-      showSnackbar('Error al actualizar la importación', 'error')
+      handleActionError(error, 'Error al actualizar la importación')
     } finally {
       setIsLoading(false)
     }

@@ -8,6 +8,8 @@ import { PageHeader } from '@/components/common/page-header'
 import { ImportacionForm } from '@/components/importaciones/importacion-form'
 import { showSnackbar } from '@/components/ui/snackbar'
 
+import { importacionesService } from '@/services/importaciones.service'
+import { handleActionError } from '@/lib/error-handler'
 import { useImportacionesStore } from '@/stores/importaciones/importacionesStore'
 import { CreateImportacionForm } from '@/types/importacion'
 
@@ -16,15 +18,20 @@ export default function NuevaImportacionPage() {
   const { createImportacion } = useImportacionesStore()
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = async (data: CreateImportacionForm) => {
+  const handleSubmit = async (data: CreateImportacionForm, brokerInvoices: File[]) => {
     setIsLoading(true)
     try {
-      await createImportacion(data)
-      showSnackbar('Importación creada correctamente', 'success')
-      router.push('/dashboard/importaciones')
+      const created = await createImportacion(data)
+      let failed = 0
+      for (const file of brokerInvoices) {
+        await importacionesService.uploadDocument(created.id, 'factura_despachante', file).catch(() => { failed++ })
+      }
+      if (failed > 0) showSnackbar('La carpeta se creó, pero no se pudo guardar el PDF. Subilo desde Documentos', 'error')
+      else showSnackbar('Importación creada correctamente', 'success')
+      router.push(`/dashboard/importaciones/${created.id}`)
     } catch (error: unknown) {
       console.error('Error creating importacion:', error)
-      showSnackbar('Error al crear la importación', 'error')
+      handleActionError(error, 'Error al crear la importación')
     } finally {
       setIsLoading(false)
     }

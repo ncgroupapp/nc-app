@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowRight,
@@ -16,6 +16,8 @@ import {
   Truck,
   DollarSign,
   Link2,
+  Lock,
+  LockOpen,
 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -28,7 +30,10 @@ import { PageHeader } from '@/components/common/page-header'
 import { DetailCard, DetailItem } from '@/components/common/detail-card'
 
 import { formatCalendarDate } from '@/lib/utils'
-import { importacionesService } from '@/services/importaciones.service'
+import { ImportDocuments } from '@/components/importaciones/import-documents'
+import { useConfirm } from '@/hooks/use-confirm'
+import { handleActionError } from '@/lib/error-handler'
+import { ImportDocument, importacionesService } from '@/services/importaciones.service'
 import { Importacion } from '@/types/importacion'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -93,6 +98,47 @@ export function ImportacionDetailClient({
   const [importacion, setImportacion] = useState<Importacion>(initialData)
   const [isChangingEstado, setIsChangingEstado] = useState(false)
 
+  const [documents, setDocuments] = useState<ImportDocument[] | null>(null)
+  const [isTogglingClosed, setIsTogglingClosed] = useState(false)
+  const { confirm } = useConfirm()
+
+  useEffect(() => {
+    let cancelled = false
+    importacionesService
+      .getDocuments(initialData.id)
+      .then((list) => { if (!cancelled) setDocuments(list) })
+      .catch((error) => { if (!cancelled) handleActionError(error, 'No se pudieron cargar los documentos') })
+    return () => { cancelled = true }
+  }, [initialData.id])
+
+  const handleToggleClosed = async () => {
+    const closing = !importacion.closedAt
+    if (closing) {
+      const missing = [
+        !documents?.some((document) => document.type === 'factura_despachante') && 'la factura del despachante',
+        !documents?.some((document) => document.type === 'factura_mercaderia') && 'la factura de la mercadería',
+      ].filter(Boolean)
+      const accepted = await confirm({
+        title: `Cerrar carpeta ${importacion.folder}`,
+        message: `${missing.length > 0 ? `Todavía falta ${missing.join(' y ')}. ` : ''}Después de cerrarla la vas a poder editar igual.`,
+        confirmText: missing.length > 0 ? 'Cerrar igual' : 'Cerrar carpeta',
+      })
+      if (!accepted) return
+    }
+    setIsTogglingClosed(true)
+    try {
+      const updated = closing
+        ? await importacionesService.close(importacion.id)
+        : await importacionesService.reopen(importacion.id)
+      setImportacion((prev) => ({ ...prev, closedAt: updated.closedAt }))
+      showSnackbar(closing ? 'Carpeta cerrada' : 'Carpeta reabierta', 'success')
+    } catch (error) {
+      handleActionError(error, 'No se pudo cambiar la carpeta')
+    } finally {
+      setIsTogglingClosed(false)
+    }
+  }
+
   const nextEstado = NEXT_ESTADO[importacion.status]
 
   const handleChangeEstado = async () => {
@@ -113,6 +159,8 @@ export function ImportacionDetailClient({
   }
 
   const costos = importacion
+  const totalCost =
+    Number(costos.cif) + Number(costos.subtotalA) + Number(costos.subtotalB) + Number(costos.subtotalC)
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -121,13 +169,19 @@ export function ImportacionDetailClient({
         <PageHeader
           title={`Importación ${importacion.folder}`}
           subtitle={
-            <Badge variant={ESTADO_COLORS[importacion.status]}>
-              {importacion.status}
-            </Badge>
+            <span className="flex flex-wrap items-center gap-2">
+              <Badge variant={ESTADO_COLORS[importacion.status]}>{importacion.status}</Badge>
+              {importacion.closedAt && (
+                <Badge variant="outline" className="gap-1">
+                  <Lock className="size-3" />
+                  Cerrada el {new Date(importacion.closedAt).toLocaleDateString('es-UY', { timeZone: 'America/Montevideo' })}
+                </Badge>
+              )}
+            </span>
           }
           backButton
           actions={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {nextEstado && (
                 <Button
                   variant="outline"
@@ -139,6 +193,15 @@ export function ImportacionDetailClient({
                   {isChangingEstado ? 'Actualizando...' : `Avanzar a "${nextEstado}"`}
                 </Button>
               )}
+              <Button
+                variant="outline"
+                onClick={handleToggleClosed}
+                disabled={isTogglingClosed || documents === null}
+                className="gap-2"
+              >
+                {importacion.closedAt ? <LockOpen className="size-4" /> : <Lock className="size-4" />}
+                {importacion.closedAt ? 'Reabrir carpeta' : 'Cerrar carpeta'}
+              </Button>
               <Button
                 onClick={() =>
                   router.push(`/dashboard/importaciones/${importacion.id}/edit`)
@@ -222,6 +285,15 @@ export function ImportacionDetailClient({
         </DetailCard>
       </FadeIn>
 
+      {/* Documentos */}
+      <FadeIn delay={125}>
+        <ImportDocuments
+          importId={importacion.id}
+          documents={documents}
+          onChange={(update) => setDocuments((current) => update(current ?? []))}
+        />
+      </FadeIn>
+
       {/* Costos */}
       {costos && (
         <FadeIn delay={150}>
@@ -288,12 +360,12 @@ export function ImportacionDetailClient({
               {/* Totales */}
               <div className="grid grid-cols-2 gap-4 pt-2">
                 <div className="text-center p-3 bg-muted/50 rounded-lg border">
-                  <p className="text-xs text-muted-foreground mb-1">Total USD</p>
-                  <p className="text-lg font-bold tabular-nums">{fmt(Number(costos.fobUsd) ?? 0)}</p>
+                  <p className="text-xs text-muted-foreground mb-1">Total en {costos.originCurrency}</p>
+                  <p className="text-lg font-bold tabular-nums">{fmt(totalCost)}</p>
                 </div>
                 <div className="text-center p-3 bg-muted/50 rounded-lg border">
                   <p className="text-xs text-muted-foreground mb-1">Total Local (UYU)</p>
-                  <p className="text-lg font-bold tabular-nums">{fmt((Number(costos.fobUsd) ?? 0) * (typeof costos.exchangeRate === 'string' ? Number(costos.exchangeRate) : costos.exchangeRate))}</p>
+                  <p className="text-lg font-bold tabular-nums">{fmt(totalCost * (typeof costos.exchangeRate === 'string' ? Number(costos.exchangeRate) : costos.exchangeRate))}</p>
                 </div>
               </div>
             </CardContent>

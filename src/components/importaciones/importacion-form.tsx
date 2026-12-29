@@ -21,6 +21,8 @@ import { FormGrid, FormFieldWrapper } from '@/components/common/form-helpers'
 import { showSnackbar } from '@/components/ui/snackbar'
 import { parseCalendarDate } from '@/lib/utils'
 
+import { BrokerInvoiceReader, ReadInvoice } from '@/components/importaciones/broker-invoice-reader'
+import { BrokerCostKey } from '@/services/importaciones.service'
 import { proveedoresService } from '@/services/proveedores.service'
 import { productsService } from '@/services/products.service'
 import { CreateImportacionForm, Importacion } from '@/types/importacion'
@@ -86,10 +88,35 @@ const REQUIRED_COST_FIELDS: Array<{ key: keyof ImportacionFormState; label: stri
   { key: 'internalFreight', label: 'Flete Interno' },
 ]
 
+const BROKER_FIELDS: Record<BrokerCostKey, keyof ImportacionFormState> = {
+  advanceVat: 'advanceVat',
+  transitGuide: 'transitGuide',
+  imaduni: 'imaduni',
+  vat: 'vat',
+  surcharge: 'surcharge',
+  consularFees: 'consularFees',
+  tcu: 'tcu',
+  auriStamps: 'auriStamps',
+  tsa: 'tsa',
+  otherExempt: 'otherExemptPayments',
+  dispatchExpenses: 'dispatchExpenses',
+  customsSurcharge: 'customsSurcharge',
+  fees: 'fees',
+  externalFreight: 'externalFreight',
+  insuranceTax: 'insuranceTax',
+  internalFreight: 'internalFreight',
+}
+const BROKER_KEYS = Object.keys(BROKER_FIELDS) as BrokerCostKey[]
+/** All of these come in the taxes invoice, so one that is missing there was not charged */
+const TAX_KEYS: BrokerCostKey[] = [
+  'advanceVat', 'transitGuide', 'imaduni', 'vat', 'surcharge', 'consularFees', 'tcu', 'auriStamps', 'tsa',
+]
+
 interface ImportacionFormProps {
   defaultValues?: Importacion
   defaultProveedor?: Proveedor
-  onSubmit: (data: CreateImportacionForm) => Promise<void>
+  /** brokerInvoices: PDFs read in the form, to be kept in the folder once it is saved */
+  onSubmit: (data: CreateImportacionForm, brokerInvoices: File[]) => Promise<void>
   isLoading: boolean
 }
 
@@ -103,6 +130,18 @@ const parseN = (val: string): number => {
 const formatAmount = (val: number): string => {
   if (val === 0) return '—'
   return val.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/** Adds up a cost over the invoices, in the currency of the folder ('' when none brings it) */
+const sumCost = (invoices: ReadInvoice[], key: BrokerCostKey, rate: number): string => {
+  let total: number | null = null
+  for (const { invoice } of invoices) {
+    const amount = invoice.costs[key]
+    if (amount === undefined) continue
+    const uyu = invoice.currency === 'USD' ? amount * (invoice.exchangeRate ?? 0) : amount
+    total = (total ?? 0) + uyu / rate
+  }
+  return total === null ? '' : total.toFixed(2)
 }
 
 // ─── Subcomponent: Number input row ──────────────────────────────────────────
@@ -248,6 +287,75 @@ export function ImportacionForm({
     return () => clearTimeout(id)
   }, [productSearch])
 
+  // ─── Customs broker invoices ───────────────────────────────────────────────
+
+  const [invoices, setInvoices] = useState<ReadInvoice[]>([])
+
+  const selectSupplier = async (name: string) => {
+    // The name comes cut short or repeated in the invoice, so also try with its first word
+    for (const search of [name, name.split(/\s+/)[0]]) {
+      const { data } = await proveedoresService.getAll({ search, limit: 5 })
+      if (data.length === 1) {
+        const provider = data[0]
+        setProveedorOptions((prev) => [
+          { id: provider.id, label: provider.name },
+          ...prev.filter((option) => option.id !== provider.id),
+        ])
+        setForm((prev) => (prev.providerId ? prev : { ...prev, providerId: provider.id.toString() }))
+        return
+      }
+      if (data.length > 1) break
+    }
+    showSnackbar(`Elegí el proveedor a mano: en la factura dice "${name}"`, 'error')
+  }
+
+  const applyInvoices = (next: ReadInvoice[]): string | null => {
+    const added = next.length > invoices.length ? next[next.length - 1].invoice : null
+    const isUsd = form.originCurrency === 'USD'
+    // Dollars use the rate of the DUA; for other currencies the invoice does not bring one
+    const rate =
+      form.originCurrency === 'UYU' ? 1 : isUsd ? (added?.exchangeRate ?? parseN(form.exchangeRate)) : parseN(form.exchangeRate)
+    if (added && !(rate > 0)) return 'Cargá primero el tipo de cambio para pasar los pesos de la factura'
+
+    setInvoices(next)
+    if (!added) {
+      // Removing one takes its amounts out of the form
+      const removed = invoices.find((item) => !next.includes(item))?.invoice
+      if (removed) {
+        setForm((prev) => {
+          const cleared = { ...prev }
+          for (const key of BROKER_KEYS) {
+            if (removed.costs[key] !== undefined) Object.assign(cleared, { [BROKER_FIELDS[key]]: sumCost(next, key, rate) })
+          }
+          return cleared
+        })
+      }
+      return null
+    }
+
+    const isTaxInvoice = TAX_KEYS.some((key) => added.costs[key] !== undefined)
+    setForm((prev) => {
+      const filled: ImportacionFormState = {
+        ...prev,
+        folder: prev.folder || added.folder || '',
+        exchangeRate: isUsd ? rate.toString() : prev.exchangeRate,
+        totalWeight: prev.totalWeight || added.weight?.toString() || '',
+        importDate: prev.importDate ?? parseCalendarDate(added.issueDate ?? undefined),
+      }
+      for (const key of BROKER_KEYS) {
+        const field = BROKER_FIELDS[key]
+        if (added.costs[key] !== undefined) Object.assign(filled, { [field]: sumCost(next, key, rate) })
+        else if (isTaxInvoice && TAX_KEYS.includes(key) && !prev[field]) Object.assign(filled, { [field]: '0' })
+      }
+      return filled
+    })
+    setErrors({})
+    if (!form.providerId && added.supplier && next.length === 1) {
+      void selectSupplier(added.supplier).catch(() => undefined)
+    }
+    return null
+  }
+
   // ─── Derived calculations ──────────────────────────────────────────────────
 
   const calcs = useMemo(() => {
@@ -275,7 +383,8 @@ export function ImportacionForm({
       parseN(form.insuranceTax) +
       parseN(form.internalFreight)
 
-    const subtotalC = baseGravada
+    const ivaGravados = Math.round(baseGravada * 22) / 100
+    const subtotalC = baseGravada + ivaGravados
 
     const tipoCambio = parseN(form.exchangeRate)
     const totalOrigen = cif + subtotalA + subtotalB + subtotalC
@@ -288,7 +397,7 @@ export function ImportacionForm({
         ? totalLocal / tipoCambio
         : 0
 
-    return { cif, subtotalA, subtotalB, subtotalC, totalOrigen, totalLocal, totalUsd }
+    return { cif, subtotalA, subtotalB, ivaGravados, subtotalC, totalOrigen, totalLocal, totalUsd }
   }, [form])
 
   // ─── Handlers ──────────────────────────────────────────────────────────────
@@ -388,34 +497,35 @@ export function ImportacionForm({
       freightUsd: Math.max(0, parseN(form.freightOrigin)),
       insuranceOrigin: Math.max(0, parseN(form.insuranceOrigin)),
       insuranceUsd: Math.max(0, parseN(form.insuranceOrigin)),
-      advanceVatRate: parseN(form.advanceVat),
-      transitGuideRate: parseN(form.transitGuide),
-      imaduniRate: parseN(form.imaduni),
-      vatRate: parseN(form.vat),
-      surchargeRate: parseN(form.surcharge),
-      consularFeesRate: parseN(form.consularFees),
-      tcuRate: parseN(form.tcu),
-      auriStampsRate: parseN(form.auriStamps),
-      tsaRate: parseN(form.tsa),
+      advanceVat: parseN(form.advanceVat),
+      transitGuide: parseN(form.transitGuide),
+      imaduni: parseN(form.imaduni),
+      vat: parseN(form.vat),
+      surcharge: parseN(form.surcharge),
+      consularFees: parseN(form.consularFees),
+      tcu: parseN(form.tcu),
+      auriStamps: parseN(form.auriStamps),
+      tsa: parseN(form.tsa),
       bankCharges: parseN(form.bankCharges),
-      otherExemptPayments: form.otherExemptPayments ? { otros_pagos_exentos: parseN(form.otherExemptPayments) } : undefined,
-      dispatchExpensesRate: parseN(form.dispatchExpenses),
-      customsSurchargeRate: parseN(form.customsSurcharge),
-      feesRate: parseN(form.fees),
-      externalFreightRate: parseN(form.externalFreight),
-      insuranceTaxRate: parseN(form.insuranceTax),
-      internalFreightRate: parseN(form.internalFreight),
+      otherExemptPayments: { otros_pagos_exentos: parseN(form.otherExemptPayments) },
+      dispatchExpenses: parseN(form.dispatchExpenses),
+      customsSurcharge: parseN(form.customsSurcharge),
+      fees: parseN(form.fees),
+      externalFreight: parseN(form.externalFreight),
+      insuranceTax: parseN(form.insuranceTax),
+      internalFreight: parseN(form.internalFreight),
       productIds: form.products.map((p) => Number(p.id)),
-      licitationIds: [],
     }
 
-    await onSubmit(payload)
+    await onSubmit(payload, invoices.map((item) => item.file))
   }
 
   // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <BrokerInvoiceReader invoices={invoices} onChange={applyInvoices} />
+
       {/* ── SECCIÓN 1: Datos Generales ─────────────────────────────────── */}
       <Card>
         <CardHeader>
@@ -591,6 +701,11 @@ export function ImportacionForm({
               {formatAmount(calcs.cif)}
             </span>
           </div>
+          {!!invoices[0]?.invoice.cifUsd && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              CIF según la factura del despachante: USD {formatAmount(invoices[0].invoice.cifUsd)}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -667,6 +782,7 @@ export function ImportacionForm({
           <CostRow label="Flete Externo" fieldKey="externalFreight" value={form.externalFreight} onChange={setCost} required error={errors.externalFreight} />
           <CostRow label="Seguro (gravado)" fieldKey="insuranceTax" value={form.insuranceTax} onChange={setCost} required error={errors.insuranceTax} />
           <CostRow label="Flete Interno" fieldKey="internalFreight" value={form.internalFreight} onChange={setCost} required error={errors.internalFreight} />
+          <CostRow label="IVA (22%)" fieldKey="ivaGravados" value="" readOnly displayValue={formatAmount(calcs.ivaGravados)} />
           <div className="grid grid-cols-[1fr_auto] items-center gap-3 py-2 mt-1 bg-muted/40 rounded px-2">
             <span className="text-sm font-semibold">Sub-total</span>
             <span className="text-sm font-bold tabular-nums text-right">

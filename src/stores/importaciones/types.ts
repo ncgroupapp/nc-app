@@ -20,7 +20,7 @@ export interface ImportacionesActions {
     fromDate?: string,
     toDate?: string,
   ) => Promise<void>
-  createImportacion: (data: CreateImportacionForm) => Promise<void>
+  createImportacion: (data: CreateImportacionForm) => Promise<Importacion>
   updateImportacion: (id: string, data: Partial<CreateImportacionForm>) => Promise<void>
   deleteImportacion: (id: string) => Promise<void>
   changeEstado: (id: string, estado: Importacion['status']) => Promise<void>

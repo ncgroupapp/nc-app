@@ -54,8 +54,9 @@ export const useImportacionesStore = create<ImportacionesStore>((set, get) => ({
   createImportacion: async (data) => {
     set({ isLoading: true, error: null })
     try {
-      await importacionesService.create(data)
+      const created = await importacionesService.create(data)
       await get().fetchImportaciones(get().pagination.page)
+      return created
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : 'Error al crear importación'
