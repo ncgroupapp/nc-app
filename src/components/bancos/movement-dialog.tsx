@@ -13,8 +13,8 @@ import { handleActionError } from '@/lib/error-handler'
 import { cn } from '@/lib/utils'
 import { BankAccount, BankCategory, BankMovement, bankMoney, banksService, parseAmount, parseRate, plainAmount, today } from '@/services/banks.service'
 
-const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring'
-const OPERATIONS = ['Transferencia de plaza', 'Transferencia al exterior', 'Retiro efectivo', 'Compra T/Debito', 'Compra T/Credito', 'Gastos Transferencia']
+export const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring'
+export const OPERATIONS = ['Transferencia de plaza', 'Transferencia al exterior', 'Retiro efectivo', 'Compra T/Debito', 'Compra T/Credito', 'Gastos Transferencia']
 const text = (value: number | null | undefined) => (value ? String(value).replace('.', ',') : '')
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100

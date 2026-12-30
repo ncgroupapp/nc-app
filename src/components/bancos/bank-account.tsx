@@ -1,10 +1,11 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useState } from 'react'
-import { Landmark, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { FileDown, Landmark, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 
 import { CategoryDialog } from '@/components/bancos/category-dialog'
-import { MovementDialog } from '@/components/bancos/movement-dialog'
+import { DateRangeFilter, Period } from '@/components/bancos/date-range-filter'
+import { MovementDialog, OPERATIONS, SELECT } from '@/components/bancos/movement-dialog'
 import { PageHeader } from '@/components/common/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -22,6 +23,18 @@ import { shortDate } from '@/services/collections.service'
 const monthName = (iso: string) => new Date(`${iso.slice(0, 7)}-15T12:00:00`).toLocaleDateString('es-UY', { month: 'long', year: 'numeric' }).toUpperCase()
 const HEAD = 'px-3 py-2.5 text-left font-semibold whitespace-nowrap'
 const CELL = 'px-3 py-2.5 whitespace-nowrap'
+
+const NO_FILTERS = { search: '', category: 0, operation: '', direction: '' }
+
+const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** Every word has to be somewhere in the movement: detail, category, voucher, client, invoice or amount */
+const matches = (m: BankMovement, search: string) => {
+  const content = plain([
+    m.detail, m.category, m.concept, m.operation, m.voucher, plainAmount(m.amount), m.amount.toFixed(2).replace('.', ','),
+    m.collection?.clientName, ...(m.collection?.invoices.map((i) => `factura ${i.label}`) ?? []),
+  ].filter(Boolean).join(' '))
+  return plain(search).split(/\s+/).every((word) => content.includes(word))
+}
 
 /** Who paid and which invoices. */
 function CollectionDetail({ collection }: { collection: BankCollection }) {
@@ -54,6 +67,9 @@ export function BankAccountView({ id }: { id: number }) {
   const [dialog, setDialog] = useState<{ status: BankMovement['status']; movement: BankMovement | null } | null>(null)
   const [opening, setOpening] = useState<{ balance: string; date: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [filters, setFilters] = useState(NO_FILTERS)
+  const [period, setPeriod] = useState<Period | null>(null)
+  const [downloading, setDownloading] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -76,6 +92,36 @@ export function BankAccountView({ id }: { id: number }) {
   const usd = account.currency === 'USD'
   const company = account.kind === 'empresa'
   const columns = usd ? 12 : 11
+
+  const filtering = !!(filters.search.trim() || filters.category || filters.operation || filters.direction)
+  const categoryName = overview.categories.find((c) => c.id === filters.category)?.name
+  const visible = (m: BankMovement) => {
+    const date = (m.date ?? m.dueDate)!
+    return (
+      (!period || (date >= period.from && date <= period.to)) &&
+      (!filters.category || m.category === categoryName) &&
+      (!filters.operation || m.operation === filters.operation) &&
+      (!filters.direction || m.direction === filters.direction) &&
+      matches(m, filters.search.trim())
+    )
+  }
+  const movements = data.movements.filter(visible)
+  const pending = data.pending.filter(visible)
+  const total = (direction: BankMovement['direction']) => movements.reduce((sum, m) => sum + (m.direction === direction ? m.amount : 0), 0)
+  // With only dates chosen the period starts with the balance the account had until then
+  const previous = period ? data.movements.filter((m) => m.date! < period.from).at(-1)?.balance ?? account.openingBalance : 0
+  const operations = [...new Set([...OPERATIONS, ...data.movements.flatMap((m) => m.operation ?? [])])]
+
+  const download = async () => {
+    setDownloading(true)
+    try {
+      await banksService.downloadStatement(account, period)
+    } catch (error) {
+      handleActionError(error, 'No se pudo descargar el resumen')
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   const remove = async (m: BankMovement) => {
     const ok = await confirm({ title: 'Eliminar movimiento', message: `¿Eliminar "${m.detail || m.concept}" por ${bankMoney(m.amount, account.currency)}? ${m.shares.length ? 'También se borra de las cuentas personales donde aparece. ' : ''}El saldo se recalcula y no se puede deshacer.`, confirmText: 'Eliminar', cancelText: 'Cancelar', variant: 'destructive' })
@@ -155,6 +201,7 @@ export function BankAccountView({ id }: { id: number }) {
         className="mb-0"
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={download} disabled={downloading}>{downloading ? <Loader2 className="animate-spin" /> : <FileDown />}Bajar PDF</Button>
             <Button variant="outline" onClick={() => setCategoryOpen(true)}><Plus />Agregar rubro</Button>
             {company && <Button variant="outline" onClick={() => setDialog({ status: 'pendiente', movement: null })}><Plus />Pendiente</Button>}
             <Button onClick={() => setDialog({ status: 'realizado', movement: null })}><Plus />Movimiento</Button>
@@ -171,6 +218,35 @@ export function BankAccountView({ id }: { id: number }) {
           </Card>
         ))}
       </div>
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative min-w-56 flex-1">
+            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input aria-label="Buscar movimientos" className="pl-9" placeholder="Buscar por detalle, cliente, factura, comprobante o importe" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
+          </div>
+          <DateRangeFilter value={period} onChange={setPeriod} />
+          <select aria-label="Filtrar por rubro" className={cn(SELECT, 'w-auto')} value={filters.category} onChange={(e) => setFilters({ ...filters, category: Number(e.target.value) })}>
+            <option value={0}>Todos los rubros</option>
+            {overview.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <select aria-label="Filtrar por operación" className={cn(SELECT, 'w-auto')} value={filters.operation} onChange={(e) => setFilters({ ...filters, operation: e.target.value })}>
+            <option value="">Todas las operaciones</option>
+            {operations.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          <select aria-label="Filtrar por debe o haber" className={cn(SELECT, 'w-auto')} value={filters.direction} onChange={(e) => setFilters({ ...filters, direction: e.target.value })}>
+            <option value="">Debe y haber</option>
+            <option value="salida">Debe (sale)</option>
+            <option value="entrada">Haber (entra)</option>
+          </select>
+          {(filtering || period) && <Button variant="ghost" onClick={() => { setFilters(NO_FILTERS); setPeriod(null) }}><X />Limpiar</Button>}
+        </div>
+        {(filtering || period) && (
+          <p className="text-sm text-muted-foreground">
+            {movements.length} {movements.length === 1 ? 'movimiento' : 'movimientos'} · Debe <strong className="text-red-700 tabular-nums">{bankMoney(total('salida'), account.currency)}</strong> · Haber <strong className="text-emerald-700 tabular-nums">{bankMoney(total('entrada'), account.currency)}</strong>
+            {filtering && ' · El PDF trae todos los movimientos de las fechas elegidas, sin los otros filtros.'}
+          </p>
+        )}
+      </div>
       <Card className="gap-0 overflow-hidden py-0 shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -182,27 +258,35 @@ export function BankAccountView({ id }: { id: number }) {
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b">
+              {period && !filtering && (
+                <tr className="border-b">
+                  <td className={cn(CELL, 'tabular-nums')}>{shortDate(period.from)}</td>
+                  <td className={CELL} colSpan={columns - 3}>Saldo anterior</td>
+                  <td className={cn(CELL, 'text-right font-bold tabular-nums', previous < 0 && 'text-red-700')}>{plainAmount(previous)}</td>
+                  <td />
+                </tr>
+              )}
+              {!period && !filtering && <tr className="border-b">
                 <td className={cn(CELL, 'tabular-nums')}>{shortDate(account.openingDate)}</td>
                 <td className={CELL} colSpan={columns - 3}>Saldo inicial</td>
                 <td className={cn(CELL, 'text-right font-bold tabular-nums', account.openingBalance < 0 && 'text-red-700')}>{plainAmount(account.openingBalance)}</td>
                 <td className="px-2">
                   <Button size="icon" variant="ghost" className="size-8" aria-label="Editar saldo inicial" onClick={() => setOpening({ balance: String(account.openingBalance).replace('.', ','), date: account.openingDate })}><Pencil /></Button>
                 </td>
-              </tr>
-              {data.movements.map((m, i) => (
+              </tr>}
+              {movements.map((m, i) => (
                 <Fragment key={m.id}>
-                  {m.date!.slice(0, 7) !== data.movements[i - 1]?.date!.slice(0, 7) && (
+                  {m.date!.slice(0, 7) !== movements[i - 1]?.date!.slice(0, 7) && (
                     <tr className="bg-accent"><td colSpan={columns} className="px-3 py-2 font-bold text-brand-navy">{monthName(m.date!)}</td></tr>
                   )}
                   {row(m)}
                 </Fragment>
               ))}
-              {!data.movements.length && <tr><td colSpan={columns} className="px-3 py-8 text-center text-muted-foreground">Todavía no hay movimientos en esta cuenta.</td></tr>}
-              {data.pending.length > 0 && (
+              {!movements.length && <tr><td colSpan={columns} className="px-3 py-8 text-center text-muted-foreground">{filtering || period ? 'No hay movimientos con esa búsqueda.' : 'Todavía no hay movimientos en esta cuenta.'}</td></tr>}
+              {pending.length > 0 && (
                 <tr className="bg-brand-navy text-white"><td colSpan={columns} className="px-3 py-2 font-bold">PREVISIONES <span className="font-normal">(todavía no se movieron, salen de los pendientes)</span></td></tr>
               )}
-              {data.pending.map(row)}
+              {pending.map(row)}
             </tbody>
           </table>
         </div>

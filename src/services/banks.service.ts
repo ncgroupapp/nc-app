@@ -93,6 +93,18 @@ const data = async <T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> =
 export const banksService = {
   overview: () => data<BankOverview>(api.get('/banks')),
   statement: (id: number) => data<BankStatement>(api.get(`/banks/accounts/${id}`)),
+  /** Downloads the statement, whole or between two dates */
+  downloadStatement: async (account: Pick<BankAccount, 'id' | 'name'>, period: { from: string; to: string } | null): Promise<void> => {
+    const response = await api.get(`/banks/accounts/${account.id}/pdf`, { params: period ?? {}, responseType: 'blob' })
+    const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `Resumen ${account.name}${period ? ` ${period.from} a ${period.to}` : ''}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
   summary: (month: string) => data<BankSummary>(api.get(`/banks/summary?month=${month}`)),
   updateAccount: (id: number, form: { openingBalance: number; openingDate: string }) =>
     data<BankAccount>(api.patch(`/banks/accounts/${id}`, form)),
