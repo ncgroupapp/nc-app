@@ -24,6 +24,14 @@ export interface BankShare {
   amount: number
 }
 
+/** The collection a movement comes from: who paid and which invoices */
+export interface BankCollection {
+  number: string
+  clientName: string
+  clientKind: 'publico' | 'privado'
+  invoices: { label: string; issueDate: string | null; currency: string; total: number }[]
+}
+
 export interface BankMovement {
   id: number
   accountId: number
@@ -47,6 +55,8 @@ export interface BankMovement {
   collectionId: number | null
   /** Profit of the collection, in the account currency, and what each partner gets of it */
   profit: number | null
+  /** Also set in the personal accounts, for their part of a collection */
+  collection: BankCollection | null
   partners: { name: string; share: number; amount: number }[]
   shares: BankShare[]
 }
@@ -76,7 +86,7 @@ export interface BankSummary {
   rows: { accountId: number; categoryId: number; conceptId: number; amount: number }[]
 }
 
-export type BankMovementForm = Omit<BankMovement, 'id' | 'concept' | 'category' | 'amount' | 'parentId' | 'collectionId' | 'profit' | 'partners'> & { amount: number | null }
+export type BankMovementForm = Omit<BankMovement, 'id' | 'concept' | 'category' | 'amount' | 'parentId' | 'collectionId' | 'profit' | 'partners' | 'collection'> & { amount: number | null }
 
 const data = async <T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> => (await request).data.data
 

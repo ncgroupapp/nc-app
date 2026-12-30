@@ -16,12 +16,33 @@ import { showSnackbar } from '@/components/ui/snackbar'
 import { useConfirm } from '@/hooks/use-confirm'
 import { handleActionError } from '@/lib/error-handler'
 import { cn } from '@/lib/utils'
-import { BankMovement, BankMovementWithBalance, BankOverview, BankStatement, bankMoney, banksService, parseAmount, plainAmount } from '@/services/banks.service'
+import { BankCollection, BankMovement, BankMovementWithBalance, BankOverview, BankStatement, bankMoney, banksService, parseAmount, plainAmount } from '@/services/banks.service'
 import { shortDate } from '@/services/collections.service'
 
 const monthName = (iso: string) => new Date(`${iso.slice(0, 7)}-15T12:00:00`).toLocaleDateString('es-UY', { month: 'long', year: 'numeric' }).toUpperCase()
 const HEAD = 'px-3 py-2.5 text-left font-semibold whitespace-nowrap'
 const CELL = 'px-3 py-2.5 whitespace-nowrap'
+
+/** Who paid and which invoices. */
+function CollectionDetail({ collection }: { collection: BankCollection }) {
+  return (
+    <>
+      <p className="font-medium">
+        {collection.clientName}
+        {collection.clientKind === 'publico' && (
+          <span className="ml-2 inline-block rounded bg-accent px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-brand-navy">Ente público</span>
+        )}
+      </p>
+      <ul className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+        {collection.invoices.map((i) => (
+          <li key={i.label} className="whitespace-nowrap">
+            Factura {i.label} · {shortDate(i.issueDate)}{` · ${bankMoney(i.total, i.currency)}`}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
 
 /** Statement of one account: balance, movements by month, and the forecast that comes from what is pending */
 export function BankAccountView({ id }: { id: number }) {
@@ -87,7 +108,9 @@ export function BankAccountView({ id }: { id: number }) {
       <td className={cn(CELL, 'tabular-nums')}>{shortDate(m.date ?? m.dueDate)}</td>
       <td className={CELL}>{m.operation}</td>
       <td className={CELL}>{m.category}: {m.concept}</td>
-      <td className={cn(CELL, 'max-w-64 truncate')} title={m.detail ?? undefined}>{m.detail}</td>
+      {m.collection ? <td className="min-w-64 px-3 py-2.5"><CollectionDetail collection={m.collection} /></td> : (
+        <td className={cn(CELL, 'max-w-64 truncate')} title={m.detail ?? undefined}>{m.detail}</td>
+      )}
       <td className={CELL}>{m.voucher}</td>
       <td className={cn(CELL, 'tabular-nums')}>{m.dueDate && shortDate(m.dueDate)}</td>
       {usd && <td className={cn(CELL, 'text-right tabular-nums')}>{m.amountUyu && plainAmount(m.amountUyu)}</td>}
