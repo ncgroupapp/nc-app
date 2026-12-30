@@ -1,8 +1,10 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useState } from 'react'
-import { FileDown, Landmark, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, FileDown, Landmark, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 
+import { BalanceChart } from '@/components/bancos/balance-chart'
+import { accountColor, accountIcon, CategoryIcon } from '@/components/bancos/bank-style'
 import { CategoryDialog } from '@/components/bancos/category-dialog'
 import { DateRangeFilter, Period } from '@/components/bancos/date-range-filter'
 import { MovementDialog, OPERATIONS, SELECT } from '@/components/bancos/movement-dialog'
@@ -153,7 +155,7 @@ export function BankAccountView({ id }: { id: number }) {
     <tr key={m.id} className="border-b last:border-0 hover:bg-muted/40">
       <td className={cn(CELL, 'tabular-nums')}>{shortDate(m.date ?? m.dueDate)}</td>
       <td className={CELL}>{m.operation}</td>
-      <td className={CELL}>{m.category}: {m.concept}</td>
+      <td className={CELL}><span className="flex items-center gap-2"><CategoryIcon name={m.category} className="size-8 rounded-lg" /><span><span className="block font-medium">{m.concept}</span><span className="block text-xs text-muted-foreground">{m.category}</span></span></span></td>
       {m.collection ? <td className="min-w-64 px-3 py-2.5"><CollectionDetail collection={m.collection} /></td> : (
         <td className={cn(CELL, 'max-w-64 truncate')} title={m.detail ?? undefined}>{m.detail}</td>
       )}
@@ -181,16 +183,26 @@ export function BankAccountView({ id }: { id: number }) {
     </tr>
   )
 
-  const metrics = [
-    { label: 'Saldo actual', value: data.balance, tone: data.balance < 0 ? 'text-red-700' : 'text-brand-navy' },
-    ...(company
-      ? [
-          { label: 'Previsiones a pagar', value: data.toPay, tone: 'text-red-700' },
-          { label: 'Previsiones a cobrar', value: data.toCollect, tone: 'text-emerald-700' },
-          { label: 'Saldo proyectado', value: data.projected, tone: data.projected < 0 ? 'text-red-700' : 'text-brand-blue' },
-        ]
-      : []),
+  const color = accountColor(account)
+  const AccountIcon = accountIcon(account)
+  const forecast = [
+    { label: 'Previsiones a pagar', value: data.toPay },
+    { label: 'Previsiones a cobrar', value: data.toCollect },
+    { label: 'Saldo proyectado', value: data.projected },
   ]
+  // The dates apply to the chart too; the other filters would leave gaps in the balance
+  const inPeriod = data.movements.filter((m) => !period || (m.date! >= period.from && m.date! <= period.to))
+  const points = [
+    { date: shortDate(period?.from ?? account.openingDate), label: period ? 'Saldo anterior' : 'Saldo inicial', balance: period ? previous : account.openingBalance },
+    ...inPeriod.map((m) => ({ date: shortDate(m.date), label: m.detail || m.concept, balance: m.balance })),
+  ]
+  const moved = (direction: string) => inPeriod.filter((m) => m.direction === direction).reduce((sum, m) => sum + m.amount, 0)
+  const flows = [
+    { label: 'Entró', value: moved('entrada'), icon: ArrowDownLeft, text: 'text-emerald-700', bar: 'bg-emerald-600' },
+    { label: 'Salió', value: moved('salida'), icon: ArrowUpRight, text: 'text-red-700', bar: 'bg-red-600' },
+  ]
+  const highest = Math.max(...flows.map((f) => f.value))
+  const net = flows[0].value - flows[1].value
 
   return (
     <div className="space-y-5">
@@ -198,7 +210,7 @@ export function BankAccountView({ id }: { id: number }) {
         title={account.name}
         subtitle={usd ? 'Cuenta en dólares' : 'Cuenta en pesos'}
         icon={Landmark}
-        className="mb-0"
+        className="mb-5"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={download} disabled={downloading}>{downloading ? <Loader2 className="animate-spin" /> : <FileDown />}Bajar PDF</Button>
@@ -208,15 +220,56 @@ export function BankAccountView({ id }: { id: number }) {
           </div>
         }
       />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((m) => (
-          <Card key={m.label} className="gap-0 py-0 shadow-sm">
-            <CardContent className="p-4">
-              <p className="text-sm text-muted-foreground">{m.label}</p>
-              <p className={cn('text-2xl font-extrabold tabular-nums', m.tone)}>{bankMoney(m.value, account.currency)}</p>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="relative overflow-hidden rounded-2xl p-5 text-white shadow-md md:p-6" style={{ backgroundColor: color }}>
+        <span aria-hidden className="absolute -top-16 -right-10 size-52 rounded-full bg-white/10" />
+        <span aria-hidden className="absolute right-24 -bottom-24 size-48 rounded-full bg-white/5" />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <span className="flex size-14 items-center justify-center rounded-2xl bg-white/20"><AccountIcon className="size-7" /></span>
+            <div>
+              <p className="text-sm text-white/85">Saldo actual</p>
+              <p className="text-3xl font-extrabold tabular-nums md:text-4xl">{bankMoney(data.balance, account.currency)}</p>
+              {data.balance < 0 && <p className="mt-1 inline-block rounded-full bg-white px-2 py-0.5 text-xs font-bold text-red-700">Saldo en negativo</p>}
+            </div>
+          </div>
+          {company && (
+            <dl className="flex flex-wrap gap-2">
+              {forecast.map((f) => (
+                <div key={f.label} className="rounded-xl bg-white/15 px-3.5 py-2">
+                  <dt className="text-xs text-white/90">{f.label}</dt>
+                  <dd className="text-lg font-bold tabular-nums">{bankMoney(f.value, account.currency)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="gap-0 py-0 shadow-sm lg:col-span-2">
+          <CardContent className="p-4 md:p-5">
+            <h2 className="mb-2 font-bold">Cómo se movió el saldo</h2>
+            <BalanceChart points={points} color={color} currency={account.currency} />
+          </CardContent>
+        </Card>
+        <Card className="gap-0 py-0 shadow-sm">
+          <CardContent className="space-y-5 p-4 md:p-5">
+            <h2 className="font-bold">Entró y salió</h2>
+            {flows.map((f) => (
+              <div key={f.label}>
+                <p className={cn('flex items-center justify-between gap-2', f.text)}>
+                  <span className="flex items-center gap-1.5 text-sm font-medium"><f.icon className="size-4" />{f.label}</span>
+                  <strong className="text-lg tabular-nums">{bankMoney(f.value, account.currency)}</strong>
+                </p>
+                <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-muted">
+                  <div className={cn('h-full rounded-full', f.bar)} style={{ width: `${highest ? (f.value / highest) * 100 : 0}%` }} />
+                </div>
+              </div>
+            ))}
+            <p className="border-t pt-3 text-sm text-muted-foreground">
+              {net === 0 ? 'Entró lo mismo que salió.' : <>{net > 0 ? 'Entró más de lo que salió: ' : 'Salió más de lo que entró: '}<strong className={cn('tabular-nums', net > 0 ? 'text-emerald-700' : 'text-red-700')}>{bankMoney(Math.abs(net), account.currency)}</strong></>}
+            </p>
+          </CardContent>
+        </Card>
       </div>
       <div className="space-y-2">
         <div className="flex flex-wrap gap-2">
@@ -248,7 +301,7 @@ export function BankAccountView({ id }: { id: number }) {
         )}
       </div>
       <Card className="gap-0 overflow-hidden py-0 shadow-sm">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted text-muted-foreground">
               <tr>
