@@ -219,7 +219,7 @@ export default function CobranzasPage() {
 
       {inCurrency.length > 0 && (
         <FadeIn delay={150}>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="IVA del período" subtitle={`Lo cobrado menos lo pagado a proveedores · ${currency}`}>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-orange-50 px-1 py-3 text-orange-800 dark:bg-orange-950/40 dark:text-orange-200">
@@ -248,21 +248,6 @@ export default function CobranzasPage() {
                     <span className="whitespace-nowrap tabular-nums">
                       {money(c.profit, 0)} · <b className={cn('font-semibold', marginColor(c.net > 0 ? (c.profit / c.net) * 100 : null))}>{percent(c.net > 0 ? (c.profit / c.net) * 100 : null)}</b>
                     </span>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-
-            <Panel title="Reparto de la ganancia" subtitle={`Lo que le toca a cada socio · ${currency}`}>
-              <div className="space-y-1.5 text-[13px]">
-                <div className="flex justify-between rounded-lg bg-muted/60 px-2.5 py-1.5 font-bold">
-                  <span>Total · 100 %</span>
-                  <span className="tabular-nums">{money(profit)}</span>
-                </div>
-                {partners.map((p) => (
-                  <div key={p.name} className="flex justify-between px-2.5">
-                    <span className="truncate">{p.name} <span className="text-muted-foreground">· {p.share} %</span></span>
-                    <span className="tabular-nums">{money(inCurrency.reduce((s, c) => s + (c.totals.partners.find((x) => x.name === p.name)?.amount ?? 0), 0))}</span>
                   </div>
                 ))}
               </div>
