@@ -43,6 +43,8 @@ export interface BankMovement {
   exchangeRate: number | null
   /** Set when it comes from a company account: it is changed there */
   parentId: number | null
+  /** Set when it comes from Cobranzas: date, client and amount are changed there */
+  collectionId: number | null
   shares: BankShare[]
 }
 
@@ -71,7 +73,7 @@ export interface BankSummary {
   rows: { accountId: number; categoryId: number; conceptId: number; amount: number }[]
 }
 
-export type BankMovementForm = Omit<BankMovement, 'id' | 'concept' | 'category' | 'amount' | 'parentId'> & { amount: number | null }
+export type BankMovementForm = Omit<BankMovement, 'id' | 'concept' | 'category' | 'amount' | 'parentId' | 'collectionId'> & { amount: number | null }
 
 const data = async <T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> => (await request).data.data
 

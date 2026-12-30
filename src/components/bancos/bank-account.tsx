@@ -101,7 +101,11 @@ export function BankAccountView({ id }: { id: number }) {
         ) : (
           <>
             <Button size="icon" variant="ghost" className="size-8" aria-label="Editar" onClick={() => setDialog({ status: m.status, movement: m })}><Pencil /></Button>
-            <Button size="icon" variant="ghost" className="size-8" aria-label="Eliminar" onClick={() => remove(m)}><Trash2 /></Button>
+            {m.collectionId ? (
+              <span className="text-xs text-muted-foreground" title="Se cambia o se elimina desde Cobranzas">De Cobranzas</span>
+            ) : (
+              <Button size="icon" variant="ghost" className="size-8" aria-label="Eliminar" onClick={() => remove(m)}><Trash2 /></Button>
+            )}
           </>
         )}
       </td>

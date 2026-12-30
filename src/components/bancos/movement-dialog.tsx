@@ -88,6 +88,8 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
   const concepts = categories.find((c) => c.id === category)?.concepts ?? []
 
   const total = Math.round((inPesos ? converted : parseAmount(amount)) * 100) / 100
+  // The collection decides these; here only its category and who it is split with are chosen
+  const locked = !!movement?.collectionId
   const splitting = personal.length > 0 && shares.length > 0
   // Personal accounts are in dollars: a movement in pesos needs the exchange rate
   const totalUsd = currency === 'USD' ? total : parseRate(rate) > 0 ? total / parseRate(rate) : 0
@@ -150,13 +152,13 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
         <DialogHeader>
           <DialogTitle>{movement ? 'Editar' : 'Agregar'} {pending ? 'pendiente' : 'movimiento'}</DialogTitle>
           <DialogDescription>
-            {pending ? 'No mueve el saldo hasta que lo marques como pagado o cobrado.' : 'Mueve el saldo de la cuenta.'}
+            {locked ? 'Viene de Cobranzas: la fecha, el cliente y el importe se cambian ahí. Acá elegís en qué cuentas personales aparece.' : pending ? 'No mueve el saldo hasta que lo marques como pagado o cobrado.' : 'Mueve el saldo de la cuenta.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="cuenta">Cuenta</Label>
-            <select id="cuenta" className={SELECT} value={account} onChange={(e) => {
+            <select id="cuenta" className={SELECT} disabled={locked} value={account} onChange={(e) => {
                 setAccount(Number(e.target.value))
                 setRate('')
                 setAmountUyu('')
@@ -166,7 +168,7 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
           </div>
           <div className="grid grid-cols-2 gap-2 sm:col-span-2">
             {kinds.map((k) => (
-              <Button key={k.value} type="button" variant="outline" aria-pressed={direction === k.value} onClick={() => {
+              <Button key={k.value} type="button" disabled={locked} variant="outline" aria-pressed={direction === k.value} onClick={() => {
                 setDirection(k.value)
                 setShares((list) => list.map((s) => ({ ...s, direction: k.value })))
               }}
@@ -192,27 +194,27 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
           {!pending && (
             <div className="space-y-1.5">
               <Label htmlFor="fecha-mov">Fecha</Label>
-              <Input id="fecha-mov" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <Input id="fecha-mov" type="date" disabled={locked} value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
           )}
           <div className="space-y-1.5">
             <Label htmlFor="vto-mov">Vencimiento{pending ? '' : ' (opcional)'}</Label>
-            <Input id="vto-mov" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <Input id="vto-mov" type="date" disabled={locked} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="op-mov">Operación</Label>
-            <Input id="op-mov" list="operaciones" maxLength={60} value={operation} onChange={(e) => setOperation(e.target.value)} />
+            <Input id="op-mov" disabled={locked} list="operaciones" maxLength={60} value={operation} onChange={(e) => setOperation(e.target.value)} />
             <datalist id="operaciones">{OPERATIONS.map((o) => <option key={o} value={o} />)}</datalist>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="comp-mov">Comprobante</Label>
-            <Input id="comp-mov" maxLength={60} value={voucher} onChange={(e) => setVoucher(e.target.value)} />
+            <Input id="comp-mov" disabled={locked} maxLength={60} value={voucher} onChange={(e) => setVoucher(e.target.value)} />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="det-mov">Detalle</Label>
-            <Input id="det-mov" maxLength={200} value={detail} onChange={(e) => setDetail(e.target.value)} />
+            <Input id="det-mov" disabled={locked} maxLength={200} value={detail} onChange={(e) => setDetail(e.target.value)} />
           </div>
-          {currency === 'USD' && (
+          {currency === 'USD' && !locked && (
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="uyu-mov">Valor en pesos (si fue en $)</Label>
@@ -229,9 +231,14 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
             {inPesos ? (
               <p className="flex h-9 items-center text-lg font-bold tabular-nums">{converted > 0 ? bankMoney(converted, 'USD') : 'Falta el valor en pesos o el tipo de cambio'}</p>
             ) : (
-              <Input id="imp-mov" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input id="imp-mov" disabled={locked} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
             )}
           </div>
+          {!locked && !pending && selected?.kind === 'empresa' && categories.find((c) => c.id === category)?.name === 'Cobros' && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-2">
+              Si este cobro está cargado en Cobranzas, ya aparece solo en la cuenta: no lo cargues de nuevo.
+            </p>
+          )}
           {personal.length > 0 && (
             <fieldset className="space-y-2 rounded-lg border p-3 sm:col-span-2">
               <legend className="px-1 text-sm font-medium">Que aparezca también en</legend>
