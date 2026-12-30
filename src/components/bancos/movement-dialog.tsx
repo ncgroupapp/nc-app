@@ -21,7 +21,14 @@ const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 1
 /** What goes to a personal account, in dollars: its % of the movement */
 const shareOf = (percent: number | null | undefined, totalUsd: number) => round2((totalUsd * (percent ?? 0)) / 100)
 
-/** An empty amount means "its percentage of the movement" */
+/** Of a collection each one gets a part of the profit, the same as in Cobranzas; of the rest, a % of the total */
+const partOf = (movement: BankMovement | null, account: BankAccount | undefined, totalUsd: number, rate: number) => {
+  if (!movement?.collectionId) return shareOf(account?.share, totalUsd)
+  const partner = movement.partners.find((p) => account?.name === `CUENTA ${p.name}`)
+  return partner && rate > 0 ? round2(partner.amount / rate) : 0
+}
+
+/** An empty amount means "the part that corresponds to it" */
 type ShareDraft = { accountId: number; direction: BankMovement['direction']; amount: string }
 
 interface MovementDialogProps {
@@ -74,7 +81,7 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
     setShares(
       movement?.shares.map((s) => ({
         ...s,
-        amount: shareOf(accounts.find((a) => a.id === s.accountId)?.share, saved) === s.amount ? '' : text(s.amount),
+        amount: partOf(movement, accounts.find((a) => a.id === s.accountId), saved, owner?.currency === 'UYU' ? (movement.exchangeRate ?? 0) : 1) === s.amount ? '' : text(s.amount),
       })) ?? [],
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
@@ -93,8 +100,8 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
   const splitting = personal.length > 0 && shares.length > 0
   // Personal accounts are in dollars: a movement in pesos needs the exchange rate
   const totalUsd = currency === 'USD' ? total : parseRate(rate) > 0 ? total / parseRate(rate) : 0
-  const shareAmount = (s: ShareDraft) =>
-    s.amount.trim() ? parseAmount(s.amount) : shareOf(personal.find((a) => a.id === s.accountId)?.share, totalUsd)
+  const part = (id: number) => partOf(movement, personal.find((a) => a.id === id), totalUsd, currency === 'UYU' ? parseRate(rate) : 1)
+  const shareAmount = (s: ShareDraft) => (s.amount.trim() ? parseAmount(s.amount) : part(s.accountId))
   const changeShare = (id: number, change: Partial<ShareDraft>) =>
     setShares((list) => list.map((s) => (s.accountId === id ? { ...s, ...change } : s)))
 
@@ -126,7 +133,7 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
         voucher: voucher.trim() || null,
         amount: inPesos ? null : parseAmount(amount),
         amountUyu: inPesos ? parseAmount(amountUyu) : null,
-        exchangeRate: inPesos || (currency === 'UYU' && splitting && parseRate(rate) > 0) ? parseRate(rate) : null,
+        exchangeRate: inPesos || (currency === 'UYU' && (splitting || locked) && parseRate(rate) > 0) ? parseRate(rate) : null,
         shares: kept.map((s) => ({ accountId: s.accountId, direction: s.direction, amount: shareAmount(s) })),
       }
       if (movement) await banksService.updateMovement(movement.id, form)
@@ -247,7 +254,12 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
                   Dividir entre los tres
                 </Button>
               )}
-              {currency === 'UYU' && splitting && (
+              {locked && (
+                <p className={cn('text-sm', (movement?.profit ?? 0) <= 0 ? 'text-red-700' : 'text-muted-foreground')}>
+                  Ganancia de la cobranza: <strong>{bankMoney(movement?.profit ?? 0, currency)}</strong>. A cada uno le corresponde su porcentaje de la ganancia.
+                </p>
+              )}
+              {currency === 'UYU' && (splitting || locked) && (
                 <div className="flex items-center gap-2">
                   <Label htmlFor="tc-reparto" className="flex-1 font-normal">Tipo de cambio, para pasar su parte a dólares</Label>
                   <Input id="tc-reparto" className="w-28 text-right" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
@@ -267,7 +279,7 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
                           <option value="salida">Debe (sale)</option>
                           <option value="entrada">Haber (entra)</option>
                         </select>
-                        <Input aria-label={`Importe en dólares en ${a.name}`} className="w-28 text-right" inputMode="decimal" placeholder={totalUsd ? plainAmount(shareOf(a.share, totalUsd)) : 'USD'} value={share.amount} onChange={(e) => changeShare(a.id, { amount: e.target.value })} />
+                        <Input aria-label={`Importe en dólares en ${a.name}`} className="w-28 text-right" inputMode="decimal" placeholder={part(a.id) ? plainAmount(part(a.id)) : 'USD'} value={share.amount} onChange={(e) => changeShare(a.id, { amount: e.target.value })} />
                       </>
                     )}
                   </div>

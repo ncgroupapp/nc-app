@@ -45,6 +45,9 @@ export interface BankMovement {
   parentId: number | null
   /** Set when it comes from Cobranzas: date, client and amount are changed there */
   collectionId: number | null
+  /** Profit of the collection, in the account currency, and what each partner gets of it */
+  profit: number | null
+  partners: { name: string; share: number; amount: number }[]
   shares: BankShare[]
 }
 
@@ -73,7 +76,7 @@ export interface BankSummary {
   rows: { accountId: number; categoryId: number; conceptId: number; amount: number }[]
 }
 
-export type BankMovementForm = Omit<BankMovement, 'id' | 'concept' | 'category' | 'amount' | 'parentId' | 'collectionId'> & { amount: number | null }
+export type BankMovementForm = Omit<BankMovement, 'id' | 'concept' | 'category' | 'amount' | 'parentId' | 'collectionId' | 'profit' | 'partners'> & { amount: number | null }
 
 const data = async <T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> => (await request).data.data
 

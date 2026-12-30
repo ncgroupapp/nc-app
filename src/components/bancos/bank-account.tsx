@@ -54,7 +54,7 @@ export function BankAccountView({ id }: { id: number }) {
   const { account } = data
   const usd = account.currency === 'USD'
   const company = account.kind === 'empresa'
-  const columns = usd ? 12 : 10
+  const columns = usd ? 12 : 11
 
   const remove = async (m: BankMovement) => {
     const ok = await confirm({ title: 'Eliminar movimiento', message: `¿Eliminar "${m.detail || m.concept}" por ${bankMoney(m.amount, account.currency)}? ${m.shares.length ? 'También se borra de las cuentas personales donde aparece. ' : ''}El saldo se recalcula y no se puede deshacer.`, confirmText: 'Eliminar', cancelText: 'Cancelar', variant: 'destructive' })
@@ -91,7 +91,7 @@ export function BankAccountView({ id }: { id: number }) {
       <td className={CELL}>{m.voucher}</td>
       <td className={cn(CELL, 'tabular-nums')}>{m.dueDate && shortDate(m.dueDate)}</td>
       {usd && <td className={cn(CELL, 'text-right tabular-nums')}>{m.amountUyu && plainAmount(m.amountUyu)}</td>}
-      {usd && <td className={cn(CELL, 'text-right tabular-nums')}>{m.exchangeRate?.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</td>}
+      <td className={cn(CELL, 'text-right tabular-nums')}>{m.exchangeRate?.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</td>
       <td className={cn(CELL, 'text-right tabular-nums text-red-700')}>{m.direction === 'salida' && plainAmount(m.amount)}</td>
       <td className={cn(CELL, 'text-right tabular-nums text-emerald-700')}>{m.direction === 'entrada' && plainAmount(m.amount)}</td>
       <td className={cn(CELL, 'text-right font-bold tabular-nums', m.balance < 0 && 'text-red-700')}>{plainAmount(m.balance)}</td>
@@ -154,7 +154,7 @@ export function BankAccountView({ id }: { id: number }) {
             <thead className="bg-muted text-muted-foreground">
               <tr>
                 {['Fecha', 'Operación', 'Rubro y concepto', 'Detalle', 'Comprob.', 'Vto.'].map((h) => <th key={h} className={HEAD}>{h}</th>)}
-                {[...(usd ? ['Valor en $', 'T.C.'] : []), 'Debe', 'Haber', 'Saldo'].map((h) => <th key={h} className={cn(HEAD, 'text-right')}>{h}</th>)}
+                {[...(usd ? ['Valor en $'] : []), 'T.C.', 'Debe', 'Haber', 'Saldo'].map((h) => <th key={h} className={cn(HEAD, 'text-right')}>{h}</th>)}
                 <th className={HEAD}><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
