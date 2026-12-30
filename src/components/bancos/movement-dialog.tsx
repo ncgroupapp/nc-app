@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { BankAccount, BankCategory, BankMovement, bankMoney, banksService, parseAmount, parseRate, plainAmount, today } from '@/services/banks.service'
 
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring'
-const OPERATIONS = ['Transferencia de plaza', 'Débito', 'Depósito', 'Cheque', 'Efectivo']
+const OPERATIONS = ['Transferencia de plaza', 'Transferencia al exterior', 'Retiro efectivo', 'Compra T/Debito', 'Compra T/Credito', 'Gastos Transferencia']
 const text = (value: number | null | undefined) => (value ? String(value).replace('.', ',') : '')
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
@@ -210,8 +210,11 @@ export function MovementDialog({ open, status, movement, accounts, categories, a
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="op-mov">Operación</Label>
-            <Input id="op-mov" disabled={locked} list="operaciones" maxLength={60} value={operation} onChange={(e) => setOperation(e.target.value)} />
-            <datalist id="operaciones">{OPERATIONS.map((o) => <option key={o} value={o} />)}</datalist>
+            <select id="op-mov" className={SELECT} disabled={locked} value={operation} onChange={(e) => setOperation(e.target.value)}>
+              {/* A movement saved with another operation keeps it until it is changed */}
+              {!OPERATIONS.includes(operation) && <option value={operation}>{operation || 'Elegir…'}</option>}
+              {OPERATIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="comp-mov">Comprobante</Label>
