@@ -90,6 +90,11 @@ const sidebarNavItems: NavItem[] = [
     icon: Tag,
   },
   {
+    title: "Bancos",
+    href: "/dashboard/bancos",
+    icon: Landmark,
+  },
+  {
     title: "Documentos",
     items: [
       {
