@@ -40,7 +40,8 @@ interface CollectionDialogProps {
 const BANKS = ["BROU", "Itaú", "Santander", "Scotiabank", "BBVA", "HSBC", "Heritage", "Bandes"];
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Montevideo" });
 const num = (value: string) => {
-  const parsed = Number(value.replace(",", "."));
+  // "1.234,50" and "1234.50" are both valid ways to type it
+  const parsed = Number(value.includes(",") ? value.replace(/\./g, "").replace(",", ".") : value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
 const fixed = (value: number) => (Math.round(value * 100) / 100).toFixed(2);
@@ -59,7 +60,7 @@ export function CollectionDialog({ open, collection, partners, onOpenChange, onS
   const [amountTouched, setAmountTouched] = useState(false);
   const [bank, setBank] = useState("");
   const [reference, setReference] = useState("");
-  const [cost, setCost] = useState("");
+  const [costs, setCosts] = useState<Record<number, string>>({});
   const [purchaseTax, setPurchaseTax] = useState("");
   const [taxTouched, setTaxTouched] = useState(false);
   const [notes, setNotes] = useState("");
@@ -76,7 +77,7 @@ export function CollectionDialog({ open, collection, partners, onOpenChange, onS
     setAmountTouched(!!collection);
     setBank(collection?.bank ?? "");
     setReference(collection?.reference ?? "");
-    setCost(collection ? fixed(collection.cost) : "");
+    setCosts(Object.fromEntries((collection?.invoices ?? []).flatMap((i) => (i.cost == null ? [] : [[i.id, fixed(i.cost)]]))));
     setPurchaseTax(collection ? fixed(collection.purchaseTax) : "");
     setTaxTouched(!!collection && Math.abs(collection.purchaseTax - collection.cost * PURCHASE_VAT) > 0.01);
     setNotes(collection?.notes ?? "");
@@ -102,7 +103,14 @@ export function CollectionDialog({ open, collection, partners, onOpenChange, onS
   const chosen = useMemo(() => pending.filter((i) => selected.has(i.id)), [pending, selected]);
   const currency = chosen[0]?.currency ?? collection?.currency ?? "USD";
   const owner = chosen[0] ? chosen[0].clientId ?? chosen[0].clientName : null;
-  const totals = previewTotals(chosen, num(cost), num(purchaseTax), num(amount), partners);
+  const setCost = (id: number, value: string) => setCosts((previous) => ({ ...previous, [id]: value }));
+  const hasCost = (i: CollectionInvoice) => !!costs[i.id]?.trim();
+  const withCost = chosen.filter(hasCost);
+  // Older collections have a single cost for all their invoices: it stays until one is typed by invoice
+  const oldCost = collection && collection.cost > 0 && collection.invoices.every((i) => i.cost == null) ? collection.cost : 0;
+  const usesOldCost = oldCost > 0 && !withCost.length;
+  const cost = usesOldCost ? oldCost : Math.round(withCost.reduce((sum, i) => sum + num(costs[i.id]), 0) * 100) / 100;
+  const totals = previewTotals(chosen, cost, num(purchaseTax), num(amount), partners);
 
   // The amount received follows the invoices until it is typed by hand
   useEffect(() => {
@@ -111,7 +119,7 @@ export function CollectionDialog({ open, collection, partners, onOpenChange, onS
 
   // Purchase VAT is 22 % of the cost until it is typed by hand
   useEffect(() => {
-    if (!taxTouched) setPurchaseTax(cost ? fixed(num(cost) * PURCHASE_VAT) : "");
+    if (!taxTouched) setPurchaseTax(cost ? fixed(cost * PURCHASE_VAT) : "");
   }, [cost, taxTouched]);
 
   // Cost of the offers chosen in the linked licitation, as a suggestion
@@ -167,7 +175,9 @@ export function CollectionDialog({ open, collection, partners, onOpenChange, onS
         amountReceived: Math.round(num(amount) * 100) / 100,
         bank: bank.trim() || null,
         reference: reference.trim() || null,
-        cost: Math.round(num(cost) * 100) / 100,
+        ...(usesOldCost
+          ? { cost: oldCost }
+          : { invoiceCosts: withCost.map((i) => ({ invoiceId: i.id, cost: Math.round(num(costs[i.id]) * 100) / 100 })) }),
         purchaseTax: Math.round(num(purchaseTax) * 100) / 100,
         licitationId: licitation?.id ?? null,
         notes: notes.trim() || null,
@@ -310,18 +320,50 @@ export function CollectionDialog({ open, collection, partners, onOpenChange, onS
               </div>
             </div>
             {suggestedCost !== null && (
-              <button
-                type="button"
-                onClick={() => setCost(fixed(suggestedCost))}
-                className="w-full rounded-lg border border-dashed border-brand-blue/40 bg-background px-3 py-2 text-left text-xs text-brand-blue hover:bg-accent"
-              >
-                Usar el costo de las ofertas elegidas en la licitación: <b>{currency} {money(suggestedCost)}</b>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-brand-blue/40 bg-background px-3 py-2 text-xs text-brand-blue">
+                <span>Costo de las ofertas elegidas en la licitación: <b>{currency} {money(suggestedCost)}</b></span>
+                {chosen.map((i) => (
+                  <button key={i.id} type="button" onClick={() => setCost(i.id, fixed(suggestedCost))} className="rounded-md border border-brand-blue/40 px-2 py-0.5 font-medium hover:bg-accent">
+                    Usar en {i.label}
+                  </button>
+                ))}
+              </div>
             )}
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Costo de mercadería de cada factura, sin IVA ({currency})</p>
+              {!chosen.length && <p className="text-sm text-muted-foreground">Elegí las facturas de arriba para cargar el costo de cada una.</p>}
+              {chosen.map((i) => {
+                const profit = i.net - num(costs[i.id] ?? "");
+                return (
+                  <div key={i.id} className="grid grid-cols-2 items-end gap-x-3 gap-y-2 rounded-lg border bg-background p-3 sm:grid-cols-[1fr_1fr_1.2fr]">
+                    <div className="text-sm">
+                      <p className="font-semibold text-brand-navy dark:text-foreground">{i.label}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">Venta neta {money(i.net)}</p>
+                    </div>
+                    <div>
+                      <Label htmlFor={`cb-cost-${i.id}`} className="sr-only">Costo de la factura {i.label}</Label>
+                      <Input id={`cb-cost-${i.id}`} inputMode="decimal" value={costs[i.id] ?? ""} onChange={(e) => setCost(i.id, e.target.value)} placeholder="Costo" />
+                    </div>
+                    <div className="col-span-2 flex items-baseline justify-between text-sm sm:col-span-1 sm:block sm:text-right">
+                      {hasCost(i) ? (
+                        <>
+                          <p className={cn("font-bold tabular-nums", profit < 0 ? "text-red-700" : "text-emerald-700")}>Ganancia {money(profit)}</p>
+                          <p className="text-xs text-muted-foreground">Margen {percent(i.net > 0 ? (profit / i.net) * 100 : null)}</p>
+                        </>
+                      ) : <p className="text-xs font-medium text-amber-700">Falta el costo</p>}
+                    </div>
+                  </div>
+                );
+              })}
+              {usesOldCost && <p className="text-xs text-amber-700">Esta cobranza tiene un costo total de {currency} {money(oldCost)} sin separar. Cargalo por factura para ver la ganancia de cada una.</p>}
+              {!usesOldCost && chosen.length > withCost.length && (
+                <p className="text-xs text-amber-700">Mientras falte un costo, la ganancia total y el reparto salen más altos de lo real.</p>
+              )}
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="cb-cost">Costo de mercadería sin IVA ({currency})</Label>
-                <Input id="cb-cost" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0,00" />
+              <div className="flex flex-col justify-end text-sm">
+                <p className="text-muted-foreground">Costo total</p>
+                <p className="py-1.5 font-bold tabular-nums">{currency} {money(cost)}</p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="cb-ptax">IVA compras ({currency}) {!taxTouched && <span className="font-normal text-muted-foreground">· 22 % del costo</span>}</Label>
@@ -335,8 +377,8 @@ export function CollectionDialog({ open, collection, partners, onOpenChange, onS
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border p-3 text-sm">
                 <Line label="Venta neta (sin IVA)" value={money(totals.net)} />
-                <Line label="Costo de mercadería" value={`-${money(num(cost))}`} />
-                <Line label="Ganancia" value={`${currency} ${money(totals.profit)}`} className="font-bold text-emerald-700" />
+                <Line label="Costo de mercadería" value={`-${money(cost)}`} />
+                <Line label="Ganancia total" value={`${currency} ${money(totals.profit)}`} className="font-bold text-emerald-700" />
                 <Line label="Margen · Markup" value={`${percent(totals.margin)} · ${percent(totals.markup)}`} />
                 <Line label="IVA ventas / compras" value={`${money(totals.salesTax)} / ${money(num(purchaseTax))}`} />
                 <Line label="IVA a pagar" value={money(totals.taxToPay)} className="font-bold text-amber-700" />

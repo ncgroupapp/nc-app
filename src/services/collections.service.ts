@@ -10,6 +10,8 @@ export interface CollectionInvoice {
   net: number;
   tax: number;
   total: number;
+  /** Cost of its goods without VAT; null when it was not loaded for this invoice */
+  cost?: number | null;
   clientId: number | null;
   clientName: string | null;
   clientRut: string | null;
@@ -63,7 +65,9 @@ export interface CollectionForm {
   amountReceived: number;
   bank?: string | null;
   reference?: string | null;
+  /** Total cost; only for old collections that do not have it by invoice */
   cost?: number;
+  invoiceCosts?: Array<{ invoiceId: number; cost: number }>;
   purchaseTax?: number;
   licitationId?: number | null;
   notes?: string | null;
@@ -143,6 +147,10 @@ export function previewTotals(
     partners: split,
   };
 }
+
+/** Without every cost the profit shown would be more than the real one */
+export const missingCost = (c: Pick<Collection, 'cost' | 'invoices'>) =>
+  c.cost <= 0 || (c.invoices.some((i) => i.cost != null) && c.invoices.some((i) => i.cost == null));
 
 export const money = (value: number, decimals = 2) =>
   value.toLocaleString('es-UY', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });

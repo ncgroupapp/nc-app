@@ -16,7 +16,7 @@ import { CollectionDialog } from '@/components/cobranzas/collection-dialog'
 import { useConfirm } from '@/hooks/use-confirm'
 import { handleActionError } from '@/lib/error-handler'
 import { cn } from '@/lib/utils'
-import { Collection, ProfitPartner, collectionsService, money, percent, shortDate } from '@/services/collections.service'
+import { Collection, ProfitPartner, collectionsService, money, percent, shortDate, missingCost } from '@/services/collections.service'
 
 const METRIC_TONES = {
   blue: { card: 'border-blue-200 bg-blue-50/70', icon: 'bg-brand-blue text-white', value: 'text-brand-navy', label: 'text-blue-900/70' },
@@ -62,7 +62,7 @@ const TABS = [
   { key: 'todas', label: 'Todas', match: () => true },
   { key: 'publico', label: 'Entes públicos', match: (c: Collection) => c.clientKind === 'publico' },
   { key: 'privado', label: 'Privados', match: (c: Collection) => c.clientKind === 'privado' },
-  { key: 'sin_costo', label: 'Sin costo cargado', match: (c: Collection) => c.cost <= 0 },
+  { key: 'sin_costo', label: 'Sin costo cargado', match: missingCost },
 ] as const
 type TabKey = (typeof TABS)[number]['key']
 
@@ -337,12 +337,12 @@ export default function CobranzasPage() {
                         <div className="text-xs text-muted-foreground">Recibido {money(c.amountReceived)}</div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                        {c.cost > 0 ? money(c.cost) : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Sin costo</span>}
+                        {!missingCost(c) ? money(c.cost) : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{c.cost > 0 ? 'Falta costo' : 'Sin costo'}</span>}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-emerald-700">{c.cost > 0 ? money(c.totals.profit) : '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-emerald-700">{!missingCost(c) ? money(c.totals.profit) : '—'}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{money(c.totals.salesTax)} / {money(c.purchaseTax)}</td>
-                      <td className={cn('whitespace-nowrap px-3 py-3 text-center font-bold tabular-nums', marginColor(c.cost > 0 ? c.totals.margin : null))}>
-                        {c.cost > 0 ? percent(c.totals.margin) : '—'}
+                      <td className={cn('whitespace-nowrap px-3 py-3 text-center font-bold tabular-nums', marginColor(!missingCost(c) ? c.totals.margin : null))}>
+                        {!missingCost(c) ? percent(c.totals.margin) : '—'}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
