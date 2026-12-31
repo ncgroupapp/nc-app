@@ -74,6 +74,54 @@ export interface PurchaseOrderReading {
   existingOrderId: number | null;
 }
 
+export type FindingKind =
+  | 'sin_factura'
+  | 'sin_remito'
+  | 'falta_facturar'
+  | 'facturado_de_mas'
+  | 'otra_moneda'
+  | 'diferencia_chica'
+  | 'duplicada';
+
+export interface ControlDocument extends PurchaseOrderInvoice {
+  orderId: number | null;
+  orderNumber: string | null;
+}
+
+export interface ControlFinding {
+  key: string;
+  kind: FindingKind;
+  date: string | null;
+  clientName: string | null;
+  currency: string | null;
+  order: { id: number; number: string; total: number | null; fileName: string | null } | null;
+  documents: ControlDocument[];
+  billed: number | null;
+  difference: number | null;
+  reviewed: boolean;
+}
+
+export interface ControlReport {
+  firstRemitoDate: string | null;
+  findings: ControlFinding[];
+}
+
+/** An order found in the mail, waiting to be confirmed */
+export interface InboxOrder extends PurchaseOrderReading {
+  id: number;
+  status: 'pendiente' | 'confirmada' | 'descartada';
+  receivedAt: string;
+  fromName: string | null;
+  fromEmail: string | null;
+  subject: string | null;
+  fileName: string;
+}
+
+export interface InboxOrderList {
+  lastSyncAt: string | null;
+  orders: InboxOrder[];
+}
+
 export interface PurchaseOrderList {
   data: PurchaseOrder[];
   meta: { total: number; page: number; limit: number; lastPage: number };
@@ -93,6 +141,46 @@ export const purchaseOrdersService = {
   getMetrics: async (): Promise<PurchaseOrderMetrics> => {
     const response = await api.get<ApiResponse<PurchaseOrderMetrics>>('/purchase-orders/metrics');
     return response.data.data;
+  },
+
+  getOne: async (id: number): Promise<PurchaseOrder> => {
+    const response = await api.get<ApiResponse<PurchaseOrder>>(`/purchase-orders/${id}`);
+    return response.data.data;
+  },
+
+  /** `from` (YYYY-MM-DD) leaves older findings out */
+  getControl: async (from?: string): Promise<ControlReport> => {
+    const response = await api.get<ApiResponse<ControlReport>>('/purchase-orders/control', { params: { from } });
+    return response.data.data;
+  },
+
+  reviewFinding: async (key: string, reviewed: boolean): Promise<void> => {
+    await api.post('/purchase-orders/control/reviews', { key, reviewed });
+  },
+
+  getInbox: async (status: InboxOrder['status'] = 'pendiente'): Promise<InboxOrderList> => {
+    const response = await api.get<ApiResponse<InboxOrderList>>('/purchase-orders/inbox', { params: { status } });
+    return response.data.data;
+  },
+
+  /** Looks for new orders in the mail right now; returns how many were found */
+  syncInbox: async (): Promise<number> => {
+    const response = await api.post<ApiResponse<{ found: number }>>('/purchase-orders/inbox/sync');
+    return response.data.data.found;
+  },
+
+  confirmInbox: async (id: number, data: PurchaseOrderInput): Promise<PurchaseOrder> => {
+    const response = await api.post<ApiResponse<PurchaseOrder>>(`/purchase-orders/inbox/${id}/confirm`, data);
+    return response.data.data;
+  },
+
+  discardInbox: async (id: number, discarded: boolean): Promise<void> => {
+    await api.post(`/purchase-orders/inbox/${id}/discard`, { discarded });
+  },
+
+  getInboxFile: async (id: number): Promise<Blob> => {
+    const response = await api.get(`/purchase-orders/inbox/${id}/file`, { responseType: 'blob' });
+    return new Blob([response.data], { type: 'application/pdf' });
   },
 
   create: async (data: PurchaseOrderInput): Promise<PurchaseOrder> => {

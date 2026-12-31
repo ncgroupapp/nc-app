@@ -15,13 +15,15 @@ import { SearchPicker } from "@/components/remitos/search-picker";
 import { handleActionError } from "@/lib/error-handler";
 import { billingService, BillingDocument, formatBillingNumber, formatMoney } from "@/services/billing.service";
 import { licitacionesService, Licitation } from "@/services/licitaciones.service";
-import { PurchaseOrder, PurchaseOrderInvoice, PurchaseOrderRemito, purchaseOrdersService } from "@/services/purchase-orders.service";
+import { InboxOrder, PurchaseOrder, PurchaseOrderInvoice, PurchaseOrderRemito, purchaseOrdersService } from "@/services/purchase-orders.service";
 import { formatIsoDate, Remito, remitosService } from "@/services/remitos.service";
 
 interface PurchaseOrderDialogProps {
   open: boolean;
   /** Order being edited; null to load a new one */
   order: PurchaseOrder | null;
+  /** Order found in the mail that is being confirmed: its PDF is already there */
+  inbox?: InboxOrder | null;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }
@@ -40,8 +42,11 @@ function LinkChip({ label, onRemove }: { label: string; onRemove: () => void }) 
   );
 }
 
+/** 3781.5 → "3781,5": what the total field expects, since it takes dots as thousands separators */
+const toAmountText = (value: number | null | undefined) => (value === null || value === undefined ? "" : String(value).replace(".", ","));
+
 /** Load or edit a purchase order: its PDF, data and the licitation, invoices and remitos it relates to. */
-export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: PurchaseOrderDialogProps) {
+export function PurchaseOrderDialog({ open, order, inbox = null, onOpenChange, onSaved }: PurchaseOrderDialogProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -61,16 +66,27 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
     if (!open) return;
     setFile(null);
     setReadNote(null);
-    setNumber(order?.number ?? "");
-    setIssueDate(order?.issueDate ?? "");
-    setClient(order?.clientId ? { id: order.clientId, name: order.clientName ?? "" } : null);
-    setCurrency(order?.currency ?? "UYU");
-    setTotal(order?.total !== null && order?.total !== undefined ? String(order.total) : "");
-    setNotes(order?.notes ?? "");
-    setLicitation(order?.licitation ?? null);
+    const source = order ?? inbox;
+    setNumber(source?.number ?? "");
+    setIssueDate(source?.issueDate ?? "");
+    setClient(order ? (order.clientId ? { id: order.clientId, name: order.clientName ?? "" } : null) : (inbox?.client ?? null));
+    setCurrency(source?.currency ?? "UYU");
+    setTotal(toAmountText(source?.total));
+    setNotes(order?.notes ?? (inbox ? `Cargada desde el mail del ${new Date(inbox.receivedAt).toLocaleDateString("es-UY")} (${inbox.subject ?? "sin asunto"})` : ""));
+    setLicitation(source?.licitation ?? null);
     setInvoices(order?.invoices ?? []);
     setRemitos(order?.remitos ?? []);
-  }, [open, order]);
+    if (inbox && !order) {
+      const missing = [!inbox.number && "número", !inbox.client && "cliente", inbox.total === null && "total"].filter(Boolean);
+      setReadNote(
+        inbox.existingOrderId
+          ? { tone: "warn", text: `Ojo: la orden ${inbox.number} ya está cargada.` }
+          : missing.length
+            ? { tone: "warn", text: `${inbox.readable ? "No pude leer todo" : "Es un PDF escaneado"}. Falta completar: ${missing.join(", ")}.` }
+            : { tone: "ok", text: "La app leyó estos datos del PDF. Revisalos antes de confirmar." },
+      );
+    }
+  }, [open, order, inbox]);
 
   /** Reads the chosen PDF and fills in only the fields that are still empty */
   const chooseFile = async (chosen: File | null) => {
@@ -88,7 +104,7 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
       if (read.issueDate) setIssueDate((current) => current || read.issueDate!);
       if (read.client) setClient((current) => current ?? read.client);
       if (read.currency) setCurrency(read.currency);
-      if (read.total !== null) setTotal((current) => current || String(read.total).replace(".", ","));
+      if (read.total !== null) setTotal((current) => current || toAmountText(read.total));
       if (read.licitation) setLicitation((current) => current ?? read.licitation);
 
       const found = [read.number, read.issueDate && "fecha", read.client ? "cliente" : read.clientName, read.total !== null && "total", read.licitation && "licitación"]
@@ -120,7 +136,7 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
       showSnackbar("Poné el número de la orden", "error");
       return;
     }
-    if (!order && !file) {
+    if (!order && !inbox && !file) {
       showSnackbar("Adjuntá el PDF de la orden", "error");
       return;
     }
@@ -142,7 +158,11 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
         invoiceIds: invoices.map((i) => i.id),
         remitoIds: remitos.map((r) => r.id),
       };
-      const saved = order ? await purchaseOrdersService.update(order.id, data) : await purchaseOrdersService.create(data);
+      const saved = order
+        ? await purchaseOrdersService.update(order.id, data)
+        : inbox
+          ? await purchaseOrdersService.confirmInbox(inbox.id, data)
+          : await purchaseOrdersService.create(data);
       if (file) await purchaseOrdersService.uploadFile(saved.id, file);
       showSnackbar(order ? "Orden de compra actualizada" : "Orden de compra cargada", "success");
       onOpenChange(false);
@@ -158,7 +178,7 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>{order ? `Editar orden ${order.number}` : "Nueva orden de compra"}</DialogTitle>
+          <DialogTitle>{order ? `Editar orden ${order.number}` : inbox ? "Confirmar orden del mail" : "Nueva orden de compra"}</DialogTitle>
           <DialogDescription>Licitación, facturas y remitos son opcionales: vinculalos cuando los tengas.</DialogDescription>
         </DialogHeader>
 
@@ -172,6 +192,12 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
               className="hidden"
               onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
             />
+            {inbox && !order ? (
+              <p className="flex items-center gap-2 rounded-md border px-3 py-3 text-sm">
+                <FileUp className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="truncate">{inbox.fileName}</span>
+              </p>
+            ) : (
             <button
               type="button"
               onClick={() => fileInput.current?.click()}
@@ -187,6 +213,7 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
                     ? `${order.fileName} · tocá para reemplazarlo`
                     : "Tocá para elegir el PDF: la app lee los datos sola"}
             </button>
+            )}
             {readNote && (
               <p
                 className={`rounded-md px-3 py-2 text-xs ${readNote.tone === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
@@ -340,7 +367,7 @@ export function PurchaseOrderDialog({ open, order, onOpenChange, onSaved }: Purc
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
           <Button onClick={handleSave} disabled={saving}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-            Guardar orden
+            {inbox && !order ? "Confirmar y cargar" : "Guardar orden"}
           </Button>
         </DialogFooter>
       </DialogContent>

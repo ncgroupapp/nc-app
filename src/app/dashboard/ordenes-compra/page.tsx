@@ -10,10 +10,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { showSnackbar } from '@/components/ui/snackbar'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { FadeIn } from '@/components/common/fade-in'
 import { PageHeader } from '@/components/common/page-header'
 import { SearchInput } from '@/components/common/search-input'
 import { CountUp } from '@/components/dashboard/overview/count-up'
+import { ControlPeriod, PurchaseOrderControl } from '@/components/ordenes-compra/purchase-order-control'
+import { PurchaseOrderInbox } from '@/components/ordenes-compra/purchase-order-inbox'
 import { PurchaseOrderDialog } from '@/components/ordenes-compra/purchase-order-dialog'
 import { PurchaseOrdersMonthlyChart } from '@/components/ordenes-compra/purchase-orders-monthly-chart'
 import { PdfPreviewDialog, PdfRequest } from '@/components/remitos/pdf-preview-dialog'
@@ -21,11 +24,33 @@ import { useConfirm } from '@/hooks/use-confirm'
 import { useDebounce } from '@/hooks/use-debounce'
 import { handleActionError } from '@/lib/error-handler'
 import { cn } from '@/lib/utils'
-import { formatBillingNumber, formatMoney } from '@/services/billing.service'
-import { PurchaseOrder, PurchaseOrderList, PurchaseOrderMetrics, purchaseOrdersService } from '@/services/purchase-orders.service'
+import { billingService, formatBillingNumber, formatMoney } from '@/services/billing.service'
+import {
+  ControlFinding,
+  ControlReport,
+  InboxOrder,
+  InboxOrderList,
+  PurchaseOrder,
+  PurchaseOrderList,
+  PurchaseOrderMetrics,
+  purchaseOrdersService,
+} from '@/services/purchase-orders.service'
 import { formatIsoDate } from '@/services/remitos.service'
 
 const PAGE_SIZE = 25
+
+/** First day of the control period, YYYY-MM-DD */
+function periodStart(period: ControlPeriod): string | undefined {
+  if (period === 'all') return undefined
+  const date = new Date()
+  date.setMonth(date.getMonth() - Number(period))
+  return date.toLocaleDateString('en-CA')
+}
+
+const TabCount = ({ value, urgent }: { value: number; urgent?: boolean }) =>
+  value > 0 ? (
+    <span className={cn('ml-1.5 rounded-full px-1.5 text-xs font-bold tabular-nums', urgent ? 'bg-red-600 text-white' : 'bg-amber-200 text-amber-900')}>{value}</span>
+  ) : null
 
 const METRIC_TONES = {
   navy: { card: 'border-blue-200 bg-blue-50/70', icon: 'bg-brand-navy text-white', value: 'text-brand-navy' },
@@ -94,6 +119,40 @@ export default function OrdenesCompraPage() {
   const [editing, setEditing] = useState<PurchaseOrder | null>(null)
   const [preview, setPreview] = useState<PdfRequest | null>(null)
 
+  const [control, setControl] = useState<ControlReport | null>(null)
+  const [period, setPeriod] = useState<ControlPeriod>('12')
+  const [inbox, setInbox] = useState<InboxOrderList | null>(null)
+  const [discarded, setDiscarded] = useState<InboxOrderList | null>(null)
+  const [showDiscarded, setShowDiscarded] = useState(false)
+  const [confirming, setConfirming] = useState<InboxOrder | null>(null)
+  const [syncing, setSyncing] = useState(false)
+
+  const loadControl = useCallback(async () => {
+    try {
+      setControl(await purchaseOrdersService.getControl(periodStart(period)))
+    } catch (error) {
+      handleActionError(error, 'No se pudo cargar el control de órdenes')
+    }
+  }, [period])
+
+  const loadInbox = useCallback(async () => {
+    try {
+      const [pending, dropped] = await Promise.all([purchaseOrdersService.getInbox(), purchaseOrdersService.getInbox('descartada')])
+      setInbox(pending)
+      setDiscarded(dropped)
+    } catch (error) {
+      handleActionError(error, 'No se pudieron cargar las órdenes del mail')
+    }
+  }, [])
+
+  useEffect(() => {
+    loadControl()
+  }, [loadControl])
+
+  useEffect(() => {
+    loadInbox()
+  }, [loadInbox])
+
   const load = useCallback(async () => {
     try {
       const [orders, totals] = await Promise.all([
@@ -113,12 +172,66 @@ export default function OrdenesCompraPage() {
 
   useEffect(() => setPage(1), [debouncedSearch])
 
+  const reloadAll = () => {
+    load()
+    loadControl()
+    loadInbox()
+  }
+
+  const openFromControl = async (id: number) => {
+    try {
+      openEdit(await purchaseOrdersService.getOne(id))
+    } catch (error) {
+      handleActionError(error, 'No se pudo abrir la orden')
+    }
+  }
+
+  const review = async (finding: ControlFinding, reviewed: boolean) => {
+    try {
+      await purchaseOrdersService.reviewFinding(finding.key, reviewed)
+      setControl((current) => current && { ...current, findings: current.findings.map((f) => (f.key === finding.key ? { ...f, reviewed } : f)) })
+    } catch (error) {
+      handleActionError(error, 'No se pudo guardar')
+    }
+  }
+
+  const syncInbox = async () => {
+    try {
+      setSyncing(true)
+      const found = await purchaseOrdersService.syncInbox()
+      showSnackbar(found === 0 ? 'No hay órdenes nuevas en los mails' : found === 1 ? 'Apareció 1 orden nueva' : `Aparecieron ${found} órdenes nuevas`, 'success')
+      await loadInbox()
+    } catch (error) {
+      handleActionError(error, 'No se pudieron revisar los mails')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const discard = async (order: InboxOrder, value: boolean) => {
+    try {
+      await purchaseOrdersService.discardInbox(order.id, value)
+      showSnackbar(value ? 'Orden descartada. La podés recuperar en "Ver descartadas"' : 'La orden volvió a las pendientes', 'success')
+      loadInbox()
+    } catch (error) {
+      handleActionError(error, 'No se pudo guardar')
+    }
+  }
+
+  const confirmInbox = (order: InboxOrder) => {
+    setEditing(null)
+    setConfirming(order)
+    setDialogOpen(true)
+  }
+
   const openNew = () => {
+    setConfirming(null)
     setEditing(null)
     setDialogOpen(true)
   }
 
   const openEdit = (order: PurchaseOrder) => {
+    setConfirming(null)
     setEditing(order)
     setDialogOpen(true)
   }
@@ -135,13 +248,15 @@ export default function OrdenesCompraPage() {
     try {
       await purchaseOrdersService.delete(order.id)
       showSnackbar(`Orden ${order.number} eliminada`, 'success')
-      load()
+      reloadAll()
     } catch (error) {
       handleActionError(error, 'No se pudo eliminar la orden')
     }
   }
 
-  const showFile = (order: PurchaseOrder) =>
+  const pendingFindings = control?.findings.filter((f) => !f.reviewed && f.kind !== 'diferencia_chica').length ?? 0
+
+  const showFile = (order: Pick<PurchaseOrder, 'id' | 'number' | 'fileName'>) =>
     setPreview({ title: `Orden de compra ${order.number}`, fileName: order.fileName ?? `${order.number}.pdf`, load: () => purchaseOrdersService.getFile(order) })
 
   return (
@@ -158,6 +273,47 @@ export default function OrdenesCompraPage() {
         }
       />
 
+      <Tabs defaultValue="ordenes" className="gap-6">
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="ordenes">Órdenes</TabsTrigger>
+          <TabsTrigger value="mail">Del mail <TabCount value={inbox?.orders.length ?? 0} urgent /></TabsTrigger>
+          <TabsTrigger value="control">Control <TabCount value={pendingFindings} /></TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="mail">
+          <PurchaseOrderInbox
+            list={showDiscarded ? discarded : inbox}
+            discarded={showDiscarded}
+            syncing={syncing}
+            onToggleDiscarded={() => setShowDiscarded((v) => !v)}
+            onSync={syncInbox}
+            onShowFile={(order) =>
+              setPreview({ title: `Orden del mail ${order.number ?? ''}`.trim(), fileName: order.fileName, load: () => purchaseOrdersService.getInboxFile(order.id) })
+            }
+            onConfirm={confirmInbox}
+            onDiscard={discard}
+          />
+        </TabsContent>
+
+        <TabsContent value="control">
+          <PurchaseOrderControl
+            report={control}
+            period={period}
+            onPeriodChange={setPeriod}
+            onOpenOrder={openFromControl}
+            onShowOrderFile={showFile}
+            onShowInvoice={(doc) =>
+              setPreview({
+                title: `${doc.type === 'nota_credito' ? 'Nota de crédito' : 'Factura'} ${formatBillingNumber(doc)}`,
+                fileName: `${formatBillingNumber(doc)}.pdf`,
+                load: () => billingService.getFile({ id: doc.id, mimeType: 'application/pdf' }),
+              })
+            }
+            onReview={review}
+          />
+        </TabsContent>
+
+        <TabsContent value="ordenes" className="space-y-6">
       <FadeIn className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metrics ? (
           <>
@@ -308,8 +464,10 @@ export default function OrdenesCompraPage() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+      </Tabs>
 
-      <PurchaseOrderDialog open={dialogOpen} order={editing} onOpenChange={setDialogOpen} onSaved={load} />
+      <PurchaseOrderDialog open={dialogOpen} order={editing} inbox={confirming} onOpenChange={setDialogOpen} onSaved={reloadAll} />
       <PdfPreviewDialog request={preview} onClose={() => setPreview(null)} />
     </div>
   )
